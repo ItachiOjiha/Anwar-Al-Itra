@@ -200,6 +200,19 @@ body[data-qr-open] nav.fixed button:not([data-qr]) { background: transparent !im
 
 .qr-card select { min-height: 44px; border-radius: 12px; border: 1px solid var(--qr-line); background: var(--qr-panel-2); color: var(--qr-text); font: inherit; font-size: 14px; padding-inline: 12px; }
 
+
+/* ── شريط الأقسام العلوي: واضح وملفت ── */
+div:has(> button[role="tab"]) { border: 1.5px solid rgba(245,158,11,.8) !important; background: linear-gradient(180deg, rgba(6,95,70,.92), rgba(2,28,21,.96)) !important; box-shadow: 0 0 0 1px rgba(245,158,11,.28), 0 10px 30px rgba(245,158,11,.22), inset 0 1px 0 rgba(255,255,255,.14); padding: 8px !important; gap: 8px !important; }
+button[role="tab"] { font-size: 1.02rem !important; font-weight: 800 !important; padding: 14px 12px !important; border: 1px solid rgba(245,158,11,.4); color: #fff8e1 !important; background: rgba(255,255,255,.07); text-shadow: 0 1px 2px rgba(0,0,0,.7); letter-spacing: .2px; }
+button[role="tab"]:hover { background: rgba(245,158,11,.24) !important; border-color: #fbbf24; color: #fff !important; transform: translateY(-1px); }
+button[role="tab"][aria-selected="true"], button[role="tab"].from-amber-500 { color: #052e22 !important; text-shadow: none; background: linear-gradient(135deg, #fde68a, #f59e0b) !important; border-color: #fff3c4; box-shadow: 0 0 20px rgba(251,191,36,.7), inset 0 1px 0 rgba(255,255,255,.6); }
+button[role="tab"]:focus-visible { outline: 3px solid #fff3c4; outline-offset: 2px; }
+div:has(> button[role="tab"]) { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important; }
+button[role="tab"] span, button[role="tab"] { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.35; text-align: center; }
+nav.fixed { border-top: 2px solid rgba(245,158,11,.85) !important; box-shadow: 0 -8px 26px rgba(245,158,11,.25) !important; }
+nav.fixed button { font-weight: 800 !important; }
+.qr-dl summary { cursor: pointer; font-weight: 800; color: #fbbf24; }
+.qr-dl select { max-width: 100%; }
 </style>
 </head>
   <body class="bg-[#020d0a] text-[#f4f1e8] antialiased selection:bg-amber-500 selection:text-emerald-950">
@@ -789,6 +802,7 @@ window.AHL_DATA = [
     w.appendChild(h('div', { class: 'qr-hero' }, [h('h2', { class: 'qr-title', text: 'القرآن الكريم' }),
       h('p', { class: 'qr-sub', text: 'النص العثماني كما ورد من المصدر دون أي تعديل. المصدر: Al-Quran Cloud.' })]));
     if (!S.meta) { w.appendChild(h('div', { class: 'qr-note', text: 'جاري تحميل فهرس السور…', id: 'qr-load' })); home.appendChild(w); return; }
+    w.appendChild(dlPanel());
     // متابعة القراءة
     if (S.pos && S.meta[S.pos.s - 1]) {
       var m = S.meta[S.pos.s - 1], pct = Math.round(S.pos.a / m.numberOfAyahs * 100);
@@ -817,10 +831,6 @@ window.AHL_DATA = [
     var integ = S.metaCheck === 'bad' ? h('div', { class: 'qr-note qr-note--warn', text: 'تحذير: فهرس المصدر لا يطابق المتوقع (' + N(EXPECT_SURAHS) + ' سورة و' + N(EXPECT_AYAHS) + ' آية). لم يُحفظ الفهرس.' })
       : h('div', { class: 'qr-note qr-note--ok', text: '✓ تم التحقق من الفهرس: ' + N(EXPECT_SURAHS) + ' سورة، ' + N(EXPECT_AYAHS) + ' آية.' + (S.metaCheck === 'cached' ? ' (من النسخة المحفوظة على جهازك)' : '') });
     w.appendChild(integ);
-    var dlp = h('div', { class: 'qr-prog' }, [h('div', { id: 'qr-dlbar' })]), dls = h('p', { id: 'qr-dlst', class: 'qr-continue__s' });
-    var dlb = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', onclick: function () { downloadAll(dlb, dls); } }); dlb.innerHTML = icon('dl') + 'تنزيل المصحف كاملاً للقراءة بلا إنترنت';
-    w.appendChild(h('div', { class: 'qr-card', style: 'display:flex;flex-direction:column;gap:10px' }, [dlb, dlp, dls,
-      h('p', { class: 'qr-continue__s', text: 'يُحفظ النص كما وصل من المصدر على جهازك، ويُتحقق من عدد آيات كل سورة قبل حفظها.' })]));
     home.appendChild(w);
   }
   function fillList(list, q) {
@@ -862,6 +872,92 @@ window.AHL_DATA = [
           h('div', { class: 'qr-result__ref', text: surahName(m.surah.number) + ' · الآية ' + N(m.numberInSurah) }), h('div', { class: 'qr-result__txt', text: m.text, lang: 'ar' })]));
       });
     } catch (e) { list.innerHTML = ''; list.appendChild(h('div', { class: e.code === 404 ? 'qr-note' : 'qr-note qr-note--warn', text: e.code === 404 ? 'لا نتائج مطابقة.' : 'تعذّر البحث (يحتاج اتصالاً بالإنترنت).' })); }
+  }
+
+  /* ── تحميل اختياري: نص المصحف + تلاوة الصوت (سورة واحدة أو كل السور) ── */
+  var AUC = 'anwar-audio-v1', au = { run: false, cancel: false };
+  function okAudioUrl(u) { return typeof u === 'string' && /^https:\/\/cdn\.islamic\.network\/quran\/audio\//.test(u); }
+  function auDoneKey() { return 'anwar_au_done:' + (S.set.reciter || ''); }
+  async function auUrls(n) {
+    var key = 'au:' + S.set.reciter + ':' + n, c = await kvGet(key);
+    if (Array.isArray(c) && c.length) return c;
+    var d = await api('/surah/' + n + '/' + S.set.reciter), l = (d.ayahs || []).map(function (x) { return x.audio; }).filter(okAudioUrl);
+    if (l.length) await kvSet(key, l); return l;
+  }
+  async function auFetchAll(cache, urls, onTick) {
+    var idx = 0, bad = 0;
+    async function worker() {
+      while (idx < urls.length && !au.cancel) {
+        var u = urls[idx++];
+        try {
+          if (!(await cache.match(u))) { var r = await fetch(u, { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw new Error('http ' + r.status); await cache.put(u, r); }
+        } catch (e) { bad++; }
+        onTick();
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    return bad;
+  }
+  async function resolveAudio(url) {
+    try { if ('caches' in window) { var c = await caches.open(AUC), r = await c.match(url); if (r) { var b = await r.blob(); if (A.obj) URL.revokeObjectURL(A.obj); A.obj = URL.createObjectURL(b); return A.obj; } } } catch (e) {}
+    return url;
+  }
+  async function auDownload(nums, st, bar, ui) {
+    if (au.run) return;
+    if (!('caches' in window)) { st.textContent = 'هذا المتصفح لا يدعم حفظ الصوت على الجهاز.'; return; }
+    if (!S.set.reciter) { st.textContent = 'انتظر تحميل قائمة القرّاء ثم أعد المحاولة.'; return; }
+    au.run = true; au.cancel = false; ui.go.disabled = true; ui.stop.disabled = false; ui.del.disabled = true;
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    var cache = await caches.open(AUC), done = lsGet(auDoneKey(), []), failed = [];
+    for (var i = 0; i < nums.length && !au.cancel; i++) {
+      var n = nums[i];
+      try {
+        var urls = await auUrls(n), k = 0;
+        var bad = await auFetchAll(cache, urls, function () { k++; st.textContent = 'السورة ' + N(n) + ' — ' + surahName(n) + ': ' + N(k) + ' من ' + N(urls.length) + ' آية'; bar.style.width = ((i + k / urls.length) / nums.length * 100) + '%'; });
+        if (!urls.length || bad) failed.push(n); else if (!au.cancel && done.indexOf(n) === -1) done.push(n);
+      } catch (e) { failed.push(n); }
+      lsSet(auDoneKey(), done);
+    }
+    var est = ''; try { if (navigator.storage && navigator.storage.estimate) { var e = await navigator.storage.estimate(); est = ' · المساحة المستخدمة ≈ ' + N(Math.round((e.usage || 0) / 1048576)) + ' ميغابايت'; } } catch (e2) {}
+    st.textContent = au.cancel ? 'تم الإيقاف. ما نُزِّل يبقى محفوظاً.' + est : failed.length ? ('اكتمل مع تعذّر ' + N(failed.length) + ' سورة (رقم ' + failed.slice(0, 12).join('، ') + (failed.length > 12 ? '…' : '') + '). أعد المحاولة.' + est) : ('✓ اكتمل تحميل الصوت.' + est);
+    au.run = false; ui.go.disabled = false; ui.stop.disabled = true; ui.del.disabled = false;
+    if (ui.count) ui.count.textContent = 'سور الصوت المحمّلة: ' + N(lsGet(auDoneKey(), []).length) + ' من ' + N(EXPECT_SURAHS);
+  }
+  function dlPanel() {
+    var det = h('details', { class: 'qr-card qr-dl' });
+    det.appendChild(h('summary', { text: 'تحميل اختياري: نص المصحف وتلاوة الصوت للاستماع بلا إنترنت' }));
+    var body = h('div', { style: 'display:flex;flex-direction:column;gap:12px;margin-top:12px' });
+    // النص
+    var dlp = h('div', { class: 'qr-prog' }, [h('div', { id: 'qr-dlbar' })]), dls = h('p', { id: 'qr-dlst', class: 'qr-continue__s' });
+    var tb = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', onclick: function () { downloadAll(tb, dls); } }); tb.innerHTML = icon('dl') + 'تنزيل نص المصحف كاملاً';
+    body.appendChild(h('div', { class: 'qr-continue__k', text: 'نص المصحف' })); body.appendChild(tb); body.appendChild(dlp); body.appendChild(dls);
+    body.appendChild(h('p', { class: 'qr-continue__s', text: 'يُحفظ النص كما وصل من المصدر، ويُتحقق من عدد آيات كل سورة قبل حفظها.' }));
+    // الصوت
+    body.appendChild(h('div', { class: 'qr-continue__k', text: 'تلاوة الصوت' }));
+    var rs = h('select', { 'aria-label': 'القارئ' });
+    function fillReciters() { rs.textContent = ''; S.editions.audio.forEach(function (e) { var o = h('option', { value: e.identifier, text: e.name || e.englishName }); if (e.identifier === S.set.reciter) o.selected = true; rs.appendChild(o); }); }
+    rs.addEventListener('change', function () { S.set.reciter = rs.value; saveSet(); A.s = null; ui.count.textContent = 'سور الصوت المحمّلة: ' + N(lsGet(auDoneKey(), []).length) + ' من ' + N(EXPECT_SURAHS); });
+    det.addEventListener('toggle', function () { if (det.open) fillReciters(); });
+    var mOne = h('input', { type: 'radio', name: 'au-mode', value: 'one', checked: true }), mAll = h('input', { type: 'radio', name: 'au-mode', value: 'all' });
+    var ss = h('select', { 'aria-label': 'السورة' }); (S.meta || []).forEach(function (m) { ss.appendChild(h('option', { value: m.number, text: N(m.number) + '. ' + m.name })); });
+    mAll.addEventListener('change', function () { ss.disabled = mAll.checked; }); mOne.addEventListener('change', function () { ss.disabled = !mOne.checked; });
+    body.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [h('span', { class: 'qr-continue__s', text: 'القارئ:' }), rs]));
+    body.appendChild(h('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;align-items:center' }, [h('label', { class: 'ad-row' }, [mOne, h('span', { text: 'سورة واحدة فقط' })]), h('label', { class: 'ad-row' }, [mAll, h('span', { text: 'كل سور القرآن' })]), ss]));
+    var abar = h('div', { class: 'qr-prog' }, [h('div')]), ast = h('p', { class: 'qr-continue__s', text: '' }), cnt = h('p', { class: 'qr-continue__s', text: 'سور الصوت المحمّلة: ' + N(lsGet(auDoneKey(), []).length) + ' من ' + N(EXPECT_SURAHS) });
+    var ui = { count: cnt };
+    ui.go = h('button', { type: 'button', class: 'qr-btn qr-btn--gold', text: 'تحميل الصوت', onclick: function () {
+      var nums;
+      if (mAll.checked) { if (!window.confirm('سيُحمَّل صوت ١١٤ سورة، وقد يتجاوز حجمه غيغابايت واحداً. تأكد من توفر المساحة والاتصال. متابعة؟')) return; nums = []; for (var i = 1; i <= EXPECT_SURAHS; i++) nums.push(i); }
+      else nums = [+ss.value || 1];
+      auDownload(nums, ast, abar.firstChild, ui);
+    } });
+    ui.stop = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إيقاف', disabled: true, onclick: function () { au.cancel = true; } });
+    ui.del = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'مسح الصوت المحمّل', onclick: async function () {
+      if (au.run) return; if (!window.confirm('حذف كل الصوت المحمّل من جهازك؟ (يمكنك تحميله من جديد)')) return;
+      try { if ('caches' in window) await caches.delete(AUC); } catch (e) {} lsSet(auDoneKey(), []); abar.firstChild.style.width = '0'; ast.textContent = 'تم مسح الصوت المحمّل.'; cnt.textContent = 'سور الصوت المحمّلة: ٠ من ' + N(EXPECT_SURAHS);
+    } });
+    body.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [ui.go, ui.stop, ui.del])); body.appendChild(abar); body.appendChild(ast); body.appendChild(cnt);
+    det.appendChild(body); return det;
   }
   async function downloadAll(b, st) {
     if (b.disabled) return; b.disabled = true; var bar = document.getElementById('qr-dlbar'), bad = [];
@@ -974,16 +1070,25 @@ window.AHL_DATA = [
     if (A.s === S.cur.n && A.ed === S.set.reciter && A.list.length) return true;
     try {
       var d = await api('/surah/' + S.cur.n + '/' + S.set.reciter);
-      A.list = (d.ayahs || []).map(function (x) { return { n: x.numberInSurah, url: x.audio }; }); A.s = S.cur.n; A.ed = S.set.reciter; return A.list.length > 0;
-    } catch (e) { toast('تعذّر تحميل التلاوة (تحتاج إنترنت)'); return false; }
+      A.list = (d.ayahs || []).map(function (x) { return { n: x.numberInSurah, url: okAudioUrl(x.audio) ? x.audio : '' }; }); A.s = S.cur.n; A.ed = S.set.reciter;
+      kvSet('au:' + S.set.reciter + ':' + S.cur.n, A.list.map(function (x) { return x.url; }).filter(Boolean));
+      return A.list.length > 0;
+    } catch (e) {
+      var cu = await kvGet('au:' + S.set.reciter + ':' + S.cur.n);
+      if (Array.isArray(cu) && cu.length) { A.list = cu.map(function (u, i) { return { n: i + 1, url: u }; }); A.s = S.cur.n; A.ed = S.set.reciter; return true; }
+      toast('تعذّر تحميل التلاوة (تحتاج إنترنت أو تحميلاً مسبقاً)'); return false;
+    }
   }
   async function playFrom(n, single) {
     if (!S.cur || !(await ensureAudio())) return; A.single = !!single; playAyah(n);
   }
   function playAyah(n) {
     var it = A.list.filter(function (x) { return x.n === n; })[0]; if (!it || !it.url) { stopAudio(); toast('لا يتوفر صوت لهذه الآية'); return; }
-    A.n = n; audio.src = it.url; audio.playbackRate = S.set.speed || 1;
-    var p = audio.play(); if (p && p.catch) p.catch(function () { toast('تعذّر تشغيل الصوت'); });
+    A.n = n; var tok = (A.tok = (A.tok || 0) + 1);
+    resolveAudio(it.url).then(function (src) {
+      if (tok !== A.tok) return; audio.src = src; audio.playbackRate = S.set.speed || 1;
+      var p = audio.play(); if (p && p.catch) p.catch(function () { toast('تعذّر تشغيل الصوت'); });
+    });
     A.playing = true; markPlaying(); drawPlayer(); var el = document.getElementById('qa-' + n); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
   function markPlaying() { reader.querySelectorAll('.qr-ayah').forEach(function (e) { e.classList.toggle('is-playing', A.playing && +e.getAttribute('data-n') === A.n); }); }

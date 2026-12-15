@@ -99,7 +99,7 @@ function createTray() {
 // خادم واجهات القرآن/الأوقات يسمح بالطلبات من أي أصل، لكن صفحة محلية (file://) قد ترسل أصلاً "null"،
 // فنضمن ترويسة CORS لواجهات التطبيق المعروفة فقط.
 function allowApiCors() {
-  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://api.alquran.cloud/*', 'https://api.aladhan.com/*', 'https://ipapi.co/*'] }, (details, cb) => {
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://api.alquran.cloud/*', 'https://api.aladhan.com/*', 'https://ipapi.co/*', 'https://cdn.islamic.network/*'] }, (details, cb) => {
     const h = details.responseHeaders || {};
     Object.keys(h).forEach((k) => { if (k.toLowerCase() === 'access-control-allow-origin') delete h[k]; });
     h['Access-Control-Allow-Origin'] = ['*'];
