@@ -106,7 +106,10 @@ function allowApiCors() {
     cb({ responseHeaders: h });
   });
   // لا نمنح صلاحيات إضافية؛ تحديد الموقع تلقائياً يتم عبر عنوان الإنترنت لا عبر GPS
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'fullscreen'));
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+    const url = (details && details.requestingUrl) || '';
+    cb(permission === 'fullscreen' || (permission === 'notifications' && url.startsWith('file://')));
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {

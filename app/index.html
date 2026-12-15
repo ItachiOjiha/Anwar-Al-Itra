@@ -1215,14 +1215,23 @@ window.AHL_DATA = [
   function stopAdhan() { try { AUD.pause(); AUD.currentTime = 0; } catch (e) {} hideAd(); }
   function showAd(label, needTap) {
     hideAd(); adBanner = h('div', { id: 'adhan-banner', role: 'alert' });
-    adBanner.appendChild(h('span', { text: label }));
+    adBanner.appendChild(h('img', { src: 'img/imam-ali-shrine.png', alt: '', width: 64, height: 64, style: 'border-radius:14px;flex:none;box-shadow:0 0 0 2px rgba(245,158,11,.6)' }));
+    adBanner.appendChild(h('span', { text: label, style: 'flex:1;min-width:160px;font-weight:800' }));
     if (needTap) adBanner.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--gold', text: 'اضغط لتشغيل الأذان', onclick: function () { AUD.play().then(function () { showAd(label, false); }).catch(function () {}); } }));
     adBanner.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إيقاف', onclick: stopAdhan }));
     document.body.appendChild(adBanner);
   }
+  function notifyAdhan(label) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      var n = new Notification('حان وقت الأذان', { body: label, icon: 'img/imam-ali-shrine.png', tag: 'anwar-adhan', silent: true });
+      n.onclick = function () { try { window.focus(); } catch (e) {} };
+    } catch (e) {}
+  }
+  function askNotify() { try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
   function adhanPlay(label) {
     stopAdhan(); AUD.src = voice().file; AUD.volume = AD.vol; AUD.currentTime = 0;
-    AUD.onended = hideAd; showAd(label, false);
+    AUD.onended = hideAd; showAd(label, false); notifyAdhan(label);
     var p = AUD.play(); if (p && p.catch) p.catch(function () { showAd(label, true); });
   }
   var unlocked = false;
@@ -1258,7 +1267,7 @@ window.AHL_DATA = [
     card.appendChild(h('div', { class: 'qr-continue__k', text: 'الأذان التلقائي' }));
     var tg = h('label', { class: 'ad-row ad-main' }, [h('span', { text: 'تشغيل الأذان تلقائياً عند دخول الوقت' })]);
     var cb = h('input', { type: 'checkbox', 'aria-label': 'تشغيل الأذان تلقائياً' }); cb.checked = !!AD.on;
-    cb.addEventListener('change', function () { AD.on = cb.checked; adSave(); unlockAudio(); if (AD.on) precacheVoice(); document.getElementById('ad-status').textContent = nextText(); });
+    cb.addEventListener('change', function () { AD.on = cb.checked; adSave(); unlockAudio(); if (AD.on) askNotify(); if (AD.on) precacheVoice(); document.getElementById('ad-status').textContent = nextText(); });
     tg.appendChild(cb); card.appendChild(tg);
     card.appendChild(h('div', { id: 'ad-status', class: 'qr-continue__s', text: nextText() }));
     var sel = h('select', { 'aria-label': 'صوت الأذان' });
