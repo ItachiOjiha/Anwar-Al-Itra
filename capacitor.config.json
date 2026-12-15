@@ -1,0 +1,6 @@
+{
+  "appId": "com.anwar.alitra",
+  "appName": "أنوار العترة",
+  "webDir": "app",
+  "android": { "allowMixedContent": false }
+}

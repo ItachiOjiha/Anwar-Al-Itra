@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "description": "أنوار العِترة المُطهَّرة — تطبيق سطح المكتب",
   "main": "main.js",
-  "author": "Anwar Al-Itra",
+  "author": {
+    "name": "Anwar Al-Itra"
+  },
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -12,24 +14,20 @@
     "dist": "electron-builder --win --x64"
   },
   "devDependencies": {
-    "electron": "^33.2.1",
     "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1",
     "electron-builder": "^25.1.8"
   },
   "build": {
     "appId": "com.anwar.alitra",
     "productName": "Anwar Al-Itra",
-    "artifactName": "Anwar-Al-Itra-${version}-${target}.${ext}",
+    "artifactName": "Anwar-Al-Itra-Setup.${ext}",
     "directories": {
       "output": "dist"
     },
     "files": [
       "main.js",
-      "app/**/*",
       "build/icon.png"
-    ],
-    "asarUnpack": [
-      "app/adhan/**"
     ],
     "win": {
       "icon": "build/icon.ico",
@@ -54,7 +52,29 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "أنوار العترة"
+      "shortcutName": "أنوار العترة",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "uninstallDisplayName": "Anwar Al-Itra",
+      "differentialPackage": true
+    },
+    "portable": {
+      "artifactName": "Anwar-Al-Itra-Portable.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "app",
+        "to": "app-content"
+      }
+    ],
+    "copyright": "Copyright © 2026 Anwar Al-Itra",
+    "publish": {
+      "provider": "github",
+      "releaseType": "release"
     }
-  }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "copyright": "Copyright © 2026 Anwar Al-Itra"
 }

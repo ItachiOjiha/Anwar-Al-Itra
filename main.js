@@ -3,7 +3,7 @@
 //  - الأذان التلقائي دون الحاجة للمس الشاشة (autoplayPolicy)
 //  - البقاء في صينية النظام عند إغلاق النافذة ليُرفع الأذان في وقته
 //  - خيار التشغيل مع ويندوز
-const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -15,6 +15,27 @@ let cfgPath;
 
 function loadCfg() { try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch (e) { cfg = {}; } }
 function saveCfg() { try { fs.writeFileSync(cfgPath, JSON.stringify(cfg)); } catch (e) {} }
+
+// ===== التحديث التلقائي (GitHub Releases) =====
+// يتحقق electron-updater من بصمة sha512 للتحديث قبل تثبيته؛ بيانات المستخدم (userData) لا تُمسّ.
+let autoUpdater = null, updateAsked = false;
+function setupUpdater() {
+  if (!app.isPackaged) return;
+  try { autoUpdater = require('electron-updater').autoUpdater; } catch (e) { return; }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;   // إن تجاهل المستخدم الرسالة يُثبَّت التحديث عند الإغلاق الفعلي
+  autoUpdater.on('error', () => {});          // فشل التحديث لا يؤثر على النسخة الحالية
+  autoUpdater.on('update-downloaded', (info) => {
+    if (updateAsked) return; updateAsked = true;
+    dialog.showMessageBox(win || undefined, {
+      type: 'info', buttons: ['إعادة التشغيل الآن', 'لاحقاً'], defaultId: 0, cancelId: 1,
+      title: 'تحديث جديد', message: 'تم تنزيل الإصدار ' + info.version, detail: 'أعد تشغيل التطبيق لإكمال التحديث.'
+    }).then((r) => { if (r.response === 0) { quitting = true; autoUpdater.quitAndInstall(); } else { updateAsked = false; } });
+  });
+  const check = () => { try { autoUpdater.checkForUpdates().catch(() => {}); } catch (e) {} };
+  setTimeout(check, 15000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
 
 function showWindow() {
   if (!win) return;
@@ -36,7 +57,9 @@ function createWindow() {
     }
   });
   win.removeMenu();
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  // ملف التطبيق منفصل عن البرنامج: resources\app-content\index.html (يمكن تعديله دون إعادة بناء)
+  const contentDir = app.isPackaged ? path.join(process.resourcesPath, 'app-content') : path.join(__dirname, 'app');
+  win.loadFile(path.join(contentDir, 'index.html'));
   win.once('ready-to-show', () => { if (!startHidden) win.show(); });
 
   // إغلاق النافذة = إخفاؤها في الصينية، والخروج الحقيقي من قائمة الصينية فقط
@@ -64,6 +87,7 @@ function createTray() {
     { type: 'separator' },
     { label: 'التشغيل مع ويندوز (لرفع الأذان بعد تشغيل الجهاز)', type: 'checkbox', checked: !!app.getLoginItemSettings().openAtLogin,
       click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }); } },
+    { label: 'التحقق من التحديثات', click: () => { try { if (autoUpdater) autoUpdater.checkForUpdates().catch(() => {}); } catch (e) {} } },
     { type: 'separator' },
     { label: 'خروج', click: () => { quitting = true; app.quit(); } }
   ]);
@@ -91,7 +115,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
     cfgPath = path.join(app.getPath('userData'), 'desktop.json'); loadCfg();
-    allowApiCors(); createWindow(); createTray();
+    allowApiCors(); createWindow(); createTray(); setupUpdater();
   });
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { /* نبقى في الصينية */ });
