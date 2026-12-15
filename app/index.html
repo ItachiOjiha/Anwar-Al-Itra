@@ -1094,10 +1094,7 @@ window.AHL_DATA = [
     return null;
   }
   var VOICES = [
-    { id: 'halwaji', name: 'الأذان ـ بصوت اباذر الحلواجي', file: 'adhan/abathar-alhalwaji.mp3' },
-    { id: 'kadhimi', name: 'الأذان ـ بصوت عامر الكاظمي', file: 'adhan/amer-alkadhimi.mp3' },
-    { id: 'hani', name: 'السيد هاني الموسوي', file: 'adhan/hani-almusawi.mp3' },
-    { id: 'shabbar', name: 'الشيخ شبّر معلة', file: 'adhan/shabbar-maala.mp3' }];
+    { id: 'halwaji', name: 'الأذان ـ بصوت اباذر الحلواجي', file: 'adhan/abathar-alhalwaji.mp3' }];
   var AD_PRAYERS = [['Fajr', 'الفجر'], ['Dhuhr', 'الظهر'], ['Asr', 'العصر'], ['Maghrib', 'المغرب'], ['Isha', 'العشاء']];
   var AD = lsGet('anwar_adhan', null) || { on: true, voice: 'halwaji', vol: 1, p: { Fajr: true, Dhuhr: true, Asr: true, Maghrib: true, Isha: true } };
   function adSave() { lsSet('anwar_adhan', AD); }
