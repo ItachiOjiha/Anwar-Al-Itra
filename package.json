@@ -37,12 +37,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ],
       "signAndEditExecutable": false
@@ -58,9 +52,6 @@
       "uninstallDisplayName": "Anwar Al-Itra",
       "differentialPackage": true
     },
-    "portable": {
-      "artifactName": "Anwar-Al-Itra-Portable.${ext}"
-    },
     "extraResources": [
       {
         "from": "app",
@@ -71,7 +62,12 @@
     "publish": {
       "provider": "github",
       "releaseType": "release"
-    }
+    },
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US",
+      "ar"
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

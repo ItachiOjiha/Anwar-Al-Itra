@@ -51,5 +51,4 @@ jobs:
           name: Anwar-Al-Itra-Setup
           path: |
             dist/Anwar-Al-Itra-Setup.exe
-            dist/Anwar-Al-Itra-Portable.exe
           if-no-files-found: error
