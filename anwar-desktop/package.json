@@ -1,0 +1,60 @@
+{
+  "name": "anwar-al-itra",
+  "productName": "Anwar Al-Itra",
+  "version": "1.0.0",
+  "description": "أنوار العِترة المُطهَّرة — تطبيق سطح المكتب",
+  "main": "main.js",
+  "author": "Anwar Al-Itra",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . Anwar-Al-Itra --platform=win32 --arch=x64 --icon=build/icon.ico --out=dist --overwrite --prune=true --ignore=\"^/dist\" --ignore=\"^/\\.github\" --ignore=\"\\.bat$\" --ignore=\"README\\.md$\"",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "@electron/packager": "^18.3.6",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.anwar.alitra",
+    "productName": "Anwar Al-Itra",
+    "artifactName": "Anwar-Al-Itra-${version}-${target}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "app/**/*",
+      "build/icon.png"
+    ],
+    "asarUnpack": [
+      "app/adhan/**"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "أنوار العترة"
+    }
+  }
+}

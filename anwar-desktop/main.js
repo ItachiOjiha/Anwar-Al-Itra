@@ -1,0 +1,99 @@
+// أنوار العِترة المُطهَّرة — غلاف سطح المكتب (Electron)
+// لا يغيّر شيئاً من التطبيق نفسه: يحمّل app/index.html كما هو، ويضيف:
+//  - الأذان التلقائي دون الحاجة للمس الشاشة (autoplayPolicy)
+//  - البقاء في صينية النظام عند إغلاق النافذة ليُرفع الأذان في وقته
+//  - خيار التشغيل مع ويندوز
+const { app, BrowserWindow, Tray, Menu, shell, session, nativeImage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+app.setAppUserModelId('com.anwar.alitra');
+
+const startHidden = process.argv.includes('--hidden');
+let win = null, tray = null, quitting = false, cfg = {};
+let cfgPath;
+
+function loadCfg() { try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch (e) { cfg = {}; } }
+function saveCfg() { try { fs.writeFileSync(cfgPath, JSON.stringify(cfg)); } catch (e) {} }
+
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 360, minHeight: 600,
+    backgroundColor: '#020d0a',
+    title: 'أنوار العِترة المُطهَّرة',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    show: false, autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false,
+      autoplayPolicy: 'no-user-gesture-required', // الأذان يُشغَّل تلقائياً دون لمس الشاشة
+      backgroundThrottling: false                  // المؤقّتات تعمل بدقة والنافذة مخفية
+    }
+  });
+  win.removeMenu();
+  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.once('ready-to-show', () => { if (!startHidden) win.show(); });
+
+  // إغلاق النافذة = إخفاؤها في الصينية، والخروج الحقيقي من قائمة الصينية فقط
+  win.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault(); win.hide();
+    if (!cfg.trayHintShown && tray && tray.displayBalloon) {
+      cfg.trayHintShown = true; saveCfg();
+      try { tray.displayBalloon({ title: 'أنوار العِترة', content: 'التطبيق يعمل في الخلفية ليرفع الأذان في وقته. للخروج: انقر بزر الفأرة الأيمن على الأيقونة.' }); } catch (err) {}
+    }
+  });
+
+  // الروابط الخارجية في المتصفح الافتراضي لا داخل التطبيق
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+}
+
+function createTray() {
+  let img = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png'));
+  try { img = img.resize({ width: 32, height: 32 }); } catch (e) {}
+  tray = new Tray(img);
+  tray.setToolTip('أنوار العِترة المُطهَّرة');
+  const build = () => Menu.buildFromTemplate([
+    { label: 'فتح التطبيق', click: showWindow },
+    { type: 'separator' },
+    { label: 'التشغيل مع ويندوز (لرفع الأذان بعد تشغيل الجهاز)', type: 'checkbox', checked: !!app.getLoginItemSettings().openAtLogin,
+      click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }); } },
+    { type: 'separator' },
+    { label: 'خروج', click: () => { quitting = true; app.quit(); } }
+  ]);
+  tray.setContextMenu(build());
+  tray.on('click', showWindow);
+  tray.on('right-click', () => tray.setContextMenu(build()));
+}
+
+// خادم واجهات القرآن/الأوقات يسمح بالطلبات من أي أصل، لكن صفحة محلية (file://) قد ترسل أصلاً "null"،
+// فنضمن ترويسة CORS لواجهات التطبيق المعروفة فقط.
+function allowApiCors() {
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://api.alquran.cloud/*', 'https://api.aladhan.com/*', 'https://ipapi.co/*'] }, (details, cb) => {
+    const h = details.responseHeaders || {};
+    Object.keys(h).forEach((k) => { if (k.toLowerCase() === 'access-control-allow-origin') delete h[k]; });
+    h['Access-Control-Allow-Origin'] = ['*'];
+    cb({ responseHeaders: h });
+  });
+  // لا نمنح صلاحيات إضافية؛ تحديد الموقع تلقائياً يتم عبر عنوان الإنترنت لا عبر GPS
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'fullscreen'));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
+  app.whenReady().then(() => {
+    cfgPath = path.join(app.getPath('userData'), 'desktop.json'); loadCfg();
+    allowApiCors(); createWindow(); createTray();
+  });
+  app.on('before-quit', () => { quitting = true; });
+  app.on('window-all-closed', () => { /* نبقى في الصينية */ });
+  app.on('activate', showWindow);
+}
