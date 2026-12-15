@@ -11,17 +11,20 @@
   "scripts": {
     "start": "electron .",
     "pack": "electron-packager . Anwar-Al-Itra --platform=win32 --arch=x64 --icon=build/icon.ico --out=dist --overwrite --prune=true --ignore=\"^/dist\" --ignore=\"^/\\.github\" --ignore=\"\\.bat$\" --ignore=\"README\\.md$\"",
-    "dist": "electron-builder --win --x64"
+    "dist": "electron-builder --win --x64",
+    "dist:linux": "electron-builder --linux --x64",
+    "dist:mac": "electron-builder --mac"
   },
   "devDependencies": {
     "@electron/packager": "^18.3.6",
     "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "resedit": "^3.1.1",
+    "pe-library": "^2.0.3"
   },
   "build": {
     "appId": "com.anwar.alitra",
     "productName": "Anwar Al-Itra",
-    "artifactName": "Anwar-Al-Itra-Setup.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -50,7 +53,8 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "uninstallDisplayName": "Anwar Al-Itra",
-      "differentialPackage": true
+      "differentialPackage": true,
+      "artifactName": "Anwar-Al-Itra-Setup.${ext}"
     },
     "extraResources": [
       {
@@ -66,7 +70,33 @@
     "electronLanguages": [
       "en-US",
       "ar"
-    ]
+    ],
+    "afterPack": "scripts/after-pack.js",
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Education",
+      "maintainer": "Anwar Al-Itra <noreply@users.noreply.github.com>",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "artifactName": "Anwar-Al-Itra-linux-${arch}.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.education",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "Anwar-Al-Itra-mac-${arch}.${ext}"
+    }
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

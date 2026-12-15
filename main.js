@@ -20,7 +20,7 @@ function saveCfg() { try { fs.writeFileSync(cfgPath, JSON.stringify(cfg)); } cat
 // يتحقق electron-updater من بصمة sha512 للتحديث قبل تثبيته؛ بيانات المستخدم (userData) لا تُمسّ.
 let autoUpdater = null, updateAsked = false;
 function setupUpdater() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || process.platform === 'darwin') return; // التحديث التلقائي على ماك يتطلب توقيعاً
   try { autoUpdater = require('electron-updater').autoUpdater; } catch (e) { return; }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;   // إن تجاهل المستخدم الرسالة يُثبَّت التحديث عند الإغلاق الفعلي

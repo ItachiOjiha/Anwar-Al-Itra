@@ -3,9 +3,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    tags: ['v*']
 permissions:
   contents: write
 jobs:
+  # ───────────── ويندوز: مثبّت Setup.exe + اختبار تثبيت وتشغيل حقيقي ─────────────
   windows-installer:
     runs-on: windows-latest
     steps:
@@ -16,11 +18,19 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: npm install
-      - name: Build Windows installer
+      - name: Build Windows installer (no publish)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         run: npx electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Build Windows installer and publish Release (tag v*)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: npx electron-builder --win --x64 --publish always
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify outputs
         shell: bash
         run: |
@@ -48,7 +58,110 @@ jobs:
           Stop-Process -Name 'Anwar Al-Itra' -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
-          name: Anwar-Al-Itra-Setup
-          path: |
-            dist/Anwar-Al-Itra-Setup.exe
+          name: Windows-Setup
+          path: dist/Anwar-Al-Itra-Setup.exe
           if-no-files-found: error
+
+  # ───────────── لينكس: AppImage + deb ─────────────
+  linux:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx electron-builder --linux --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Launch test
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          EXE=$(ls -S dist/linux-unpacked/* | head -1); echo "main binary: $EXE"
+          EXE=$(find dist/linux-unpacked -maxdepth 1 -type f -perm -u+x -size +50M | head -1)
+          xvfb-run -a "$EXE" --no-sandbox & sleep 20
+          pgrep -f linux-unpacked >/dev/null && echo "Linux launch PASSED" || { echo "::warning::app did not stay running"; exit 1; }
+          pkill -f linux-unpacked || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linux-AppImage-and-deb
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+  # ───────────── ماك (Intel + Apple Silicon): dmg غير موقّع ─────────────
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # ───────────── أندرويد: APK ─────────────
+  android-apk:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install --no-save --ignore-scripts @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - run: npx cap add android
+      - name: App icons
+        run: |
+          RES=android/app/src/main/res
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n s f <<< "$d"; mkdir -p $RES/mipmap-$n
+            convert app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
+            convert app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
+            fg=$((f*66/100)); convert app/icons/icon-512.png -resize ${fg}x${fg} -background none -gravity center -extent ${f}x${f} $RES/mipmap-$n/ic_launcher_foreground.png
+          done
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#073C2D</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Anwar-Al-Itra.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: Anwar-Al-Itra.apk
+          if-no-files-found: error
+
+  # ───────────── ويب/آيفون/أي منصة: نسخة PWA على GitHub Pages ─────────────
+  pages:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deploy
+        uses: actions/deploy-pages@v4
