@@ -1326,6 +1326,8 @@ window.AHL_DATA = [
     { id: 'halwaji', name: 'الأذان ـ بصوت اباذر الحلواجي', file: 'adhan/abathar-alhalwaji.mp3' }];
   var AD_PRAYERS = [['Fajr', 'الفجر'], ['Dhuhr', 'الظهر'], ['Maghrib', 'المغرب']]; /* الجعفري: ثلاثة أذانات فقط */
   var AD = lsGet('anwar_adhan', null) || { on: true, voice: 'halwaji', vol: 1, p: { Fajr: true, Dhuhr: true, Maghrib: true } };
+  /* الأذان مفعّل افتراضياً: مرة واحدة نفرض التفعيل حتى لو كانت هناك إعدادات قديمة مغلقة، ثم يحترم التطبيق اختيار المستخدم بعدها */
+  if (!lsGet('anwar_adhan_default_on_v2', false)) { AD.on = true; AD.p = { Fajr: true, Dhuhr: true, Maghrib: true }; lsSet('anwar_adhan', AD); lsSet('anwar_adhan_default_on_v2', true); }
   function adSave() { lsSet('anwar_adhan', AD); }
   var AUD = new Audio(); AUD.preload = 'none'; var adBanner = null, lastRefresh = 0;
   function nowIn(tz) {
@@ -1417,7 +1419,7 @@ window.AHL_DATA = [
     setInterval(adhanTick, 15000);
     var c = lsGet(PT_CACHE, null);
     if (AD.on && (!c || !c.timings || c.date !== nowIn(c.tz).date)) { lastRefresh = Date.now(); var sp = lsGet(PLACE_KEY, null); if (sp) fetchPrayer(sp).catch(function () {}); else autoPlace().then(function (p) { if (p) return fetchPrayer(p); }).catch(function () {}); }
-    if (AD.on) precacheVoice();
+    if (AD.on) { precacheVoice(); askNotify(); }
     setTimeout(adhanTick, 2000);
   }
   var compassOn = false;
