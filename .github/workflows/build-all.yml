@@ -5,11 +5,13 @@ on:
     branches: [main, master]
     tags: ['v*']
 permissions:
-  contents: write
+  contents: read
 jobs:
   # ───────────── ويندوز: مثبّت Setup.exe + اختبار تثبيت وتشغيل حقيقي ─────────────
   windows-installer:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,12 +130,14 @@ jobs:
       - run: npx cap add android
       - name: App icons
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          IM=$(command -v magick || command -v convert)
           RES=android/app/src/main/res
           for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
             IFS=: read n s f <<< "$d"; mkdir -p $RES/mipmap-$n
-            convert app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
-            convert app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
-            fg=$((f*66/100)); convert app/icons/icon-512.png -resize ${fg}x${fg} -background none -gravity center -extent ${f}x${f} $RES/mipmap-$n/ic_launcher_foreground.png
+            $IM app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
+            $IM app/icons/icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
+            fg=$((f*66/100)); $IM app/icons/icon-512.png -resize ${fg}x${fg} -background none -gravity center -extent ${f}x${f} $RES/mipmap-$n/ic_launcher_foreground.png
           done
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#073C2D</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
       - run: npx cap sync android

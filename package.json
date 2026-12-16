@@ -16,9 +16,9 @@
     "dist:mac": "electron-builder --mac"
   },
   "devDependencies": {
-    "@electron/packager": "^18.3.6",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "resedit": "^3.1.1",
     "pe-library": "^2.0.3"
   },
@@ -101,5 +101,8 @@
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
-  "copyright": "Copyright © 2026 Anwar Al-Itra"
+  "copyright": "Copyright © 2026 Anwar Al-Itra",
+  "overrides": {
+    "semver": "^7.8.6"
+  }
 }

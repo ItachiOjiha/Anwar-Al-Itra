@@ -73,8 +73,15 @@ function createWindow() {
   });
 
   // الروابط الخارجية في المتصفح الافتراضي لا داخل التطبيق
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  const openSafe = (u) => { try { const p = new URL(u); if (p.protocol === 'https:' || p.protocol === 'http:') shell.openExternal(p.href); } catch (_) {} };
+  win.webContents.setWindowOpenHandler(({ url }) => { openSafe(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => {
+    const own = require('url').pathToFileURL(path.join(contentDir, 'index.html')).href;
+    let same = false;
+    try { const u = new URL(url); u.hash = ''; u.search = ''; same = u.href === own; } catch (_) {}
+    if (!same) { e.preventDefault(); openSafe(url); }
+  });
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
 }
 
 function createTray() {
@@ -124,3 +131,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => { /* نبقى في الصينية */ });
   app.on('activate', showWindow);
 }
+
+app.on('web-contents-created', (_e, contents) => {
+  contents.on('will-attach-webview', (ev) => ev.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
