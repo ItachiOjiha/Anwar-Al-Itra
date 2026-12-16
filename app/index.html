@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#020f0b" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data: https://cdn.islamic.network https://*.mp3quran.net; connect-src 'self' https://api.alquran.cloud https://www.mp3quran.net https://*.mp3quran.net https://api.aladhan.com https://ipapi.co https://cdn.islamic.network https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data: https://cdn.islamic.network https://*.mp3quran.net https://everyayah.com; connect-src 'self' https://everyayah.com https://api.alquran.cloud https://www.mp3quran.net https://*.mp3quran.net https://api.aladhan.com https://ipapi.co https://cdn.islamic.network https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <meta name="referrer" content="no-referrer" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icons/favicon-64.png" />
@@ -688,9 +688,6 @@ window.AHL_DATA = [
     if (S.meta && !S.metaCheck) S.metaCheck = 'cached';
   }
   var REC_ALLOW = [
-    { id: 'ar.abdulbasitmurattal', rx: /abdul\s*basit(?!.*mujawwad)/i, name: 'عبد الباسط عبد الصمد (مرتّل)' },
-    { id: 'ar.minshawi', rx: /minshaw[iy](?!.*mujawwad)/i, name: 'محمد صدّيق المنشاوي' },
-    { id: 'ar.parhizgar', rx: /parhizgar|parhiz/i, name: 'شهريار برهيزگار (إيران — شيعي)' },
     { id: 'ar.alafasy', rx: /alafasy|afasy/i, name: 'مشاري العفاسي' },
     { id: 'ar.abdurrahmaansudais', rx: /sudais/i, name: 'عبد الرحمن السديس' },
     { id: 'ar.saoodshuraym', rx: /shuraym|shuraim/i, name: 'سعود الشريم' },
@@ -708,6 +705,19 @@ window.AHL_DATA = [
     { k: ['يوسف', 'البهتيم'], name: 'يوسف البهتيمي' }
   ];
   function normAr(t) { return String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/ة/g, 'ه').replace(/ئ/g, 'ي'); }
+  /* القرّاء الأساسيون آية بآية من everyayah.com (روابط ثابتة لا تعتمد على قائمة الواجهة) */
+  var EV_RECS = [
+    { id: 'ev:Abdul_Basit_Murattal_192kbps', name: 'عبد الباسط عبد الصمد (مرتّل)' },
+    { id: 'ev:Minshawy_Murattal_128kbps', name: 'محمد صدّيق المنشاوي' },
+    { id: 'ev:Parhizgar_48kbps', name: 'شهريار برهيزگار (إيران — شيعي)' }
+  ];
+  function isEv(id) { return EV_RECS.some(function (r) { return r.id === id; }); }
+  function evUrls(id, n) {
+    var m = S.meta && S.meta[n - 1]; if (!m || !isEv(id)) return [];
+    var f = id.slice(3), p3 = function (x) { return ('00' + x).slice(-3); }, out = [];
+    for (var a = 1; a <= m.numberOfAyahs; a++) out.push('https://everyayah.com/data/' + f + '/' + p3(n) + p3(a) + '.mp3');
+    return out;
+  }
   function isMq(id) { return typeof id === 'string' && id.indexOf('mq:') === 0; }
   async function loadMq() {
     var list = null;
@@ -737,12 +747,12 @@ window.AHL_DATA = [
     (S.mq || []).forEach(function (r) { out.push({ identifier: r.id, name: r.name + ' (سورة كاملة)', englishName: r.name, mq: true }); });
     var vb = [];
     REC_ALLOW.forEach(function (r) { var e = S.editions.audio.filter(function (x) { return x.identifier === r.id; })[0] || S.editions.audio.filter(function (x) { return x.language === 'ar' && r.rx.test((x.englishName || '') + ' ' + x.identifier) && vb.every(function (v) { return v.identifier !== x.identifier; }); })[0]; if (e) vb.push({ identifier: e.identifier, name: r.name, englishName: e.englishName }); });
-    return vb.concat(out);
+    return EV_RECS.map(function (r) { return { identifier: r.id, name: r.name, englishName: r.name }; }).concat(vb, out);
   }
   async function pruneAudio() {
     try {
       if (!('caches' in window) || !audioList().length) return; var c = await caches.open('anwar-audio-v1'), ks = await c.keys();
-      for (var i = 0; i < ks.length; i++) { var u = ks[i].url; if (u.indexOf('.mp3quran.net/') === -1 && !audioList().some(function (r) { return u.indexOf('/' + r.identifier + '/') !== -1; })) await c.delete(ks[i]); }
+      for (var i = 0; i < ks.length; i++) { var u = ks[i].url; if (u.indexOf('.mp3quran.net/') === -1 && !EV_RECS.some(function (r) { return u.indexOf('/data/' + r.id.slice(3) + '/') !== -1; }) && !audioList().some(function (r) { return u.indexOf('/' + r.identifier + '/') !== -1; })) await c.delete(ks[i]); }
     } catch (e) {}
   }
   async function loadEditions() {
@@ -951,10 +961,11 @@ window.AHL_DATA = [
 
   /* ── تحميل اختياري: نص المصحف + تلاوة الصوت (سورة واحدة أو كل السور) ── */
   var AUC = 'anwar-audio-v1', au = { run: false, cancel: false };
-  function okAudioUrl(u) { return typeof u === 'string' && (/^https:\/\/cdn\.islamic\.network\/quran\/audio\//.test(u) || /^https:\/\/server\d{1,3}\.mp3quran\.net\/[A-Za-z0-9_\-\/.]+\.mp3$/.test(u)); }
+  function okAudioUrl(u) { return typeof u === 'string' && (/^https:\/\/cdn\.islamic\.network\/quran\/audio\//.test(u) || /^https:\/\/everyayah\.com\/data\/[A-Za-z0-9_]+\/\d{6}\.mp3$/.test(u) || /^https:\/\/server\d{1,3}\.mp3quran\.net\/[A-Za-z0-9_\-\/.]+\.mp3$/.test(u)); }
   function auDoneKey() { return 'anwar_au_done:' + (S.set.reciter || ''); }
   async function auUrls(n) {
     if (isMq(S.set.reciter)) { var mu = mqUrl(S.set.reciter, n); return mu ? [mu] : []; }
+    if (isEv(S.set.reciter)) return evUrls(S.set.reciter, n);
     var key = 'au:' + S.set.reciter + ':' + n, c = await kvGet(key);
     if (Array.isArray(c) && c.length) return c;
     var d = await api('/surah/' + n + '/' + S.set.reciter), l = (d.ayahs || []).map(function (x) { return x.audio; }).filter(okAudioUrl);
@@ -1179,6 +1190,7 @@ window.AHL_DATA = [
   /* ── الصوت ── */
   async function ensureAudio() {
     if (A.s === S.cur.n && A.ed === S.set.reciter && A.list.length) return true;
+    if (isEv(S.set.reciter)) { var eu = evUrls(S.set.reciter, S.cur.n); if (!eu.length) return false; A.list = eu.map(function (u, i) { return { n: i + 1, url: u }; }); A.s = S.cur.n; A.ed = S.set.reciter; return true; }
     if (isMq(S.set.reciter)) { var mu = mqUrl(S.set.reciter, S.cur.n); if (!mu) { toast('هذه السورة غير متوفرة لهذا القارئ'); return false; } A.list = [{ n: 1, url: mu }]; A.s = S.cur.n; A.ed = S.set.reciter; return true; }
     try {
       var d = await api('/surah/' + S.cur.n + '/' + S.set.reciter);
