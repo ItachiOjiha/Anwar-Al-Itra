@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#020f0b" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data: https://cdn.islamic.network https://*.mp3quran.net https://everyayah.com; connect-src 'self' https://everyayah.com https://api.alquran.cloud https://www.mp3quran.net https://*.mp3quran.net https://api.aladhan.com https://ipapi.co https://cdn.islamic.network https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data: https://media.imamali.net https://cdn.islamic.network https://*.mp3quran.net https://everyayah.com; connect-src 'self' https://everyayah.com https://api.alquran.cloud https://www.mp3quran.net https://*.mp3quran.net https://api.aladhan.com https://ipapi.co https://cdn.islamic.network https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <meta name="referrer" content="no-referrer" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icons/favicon-64.png" />
@@ -1324,7 +1324,8 @@ window.AHL_DATA = [
     return null;
   }
   var VOICES = [
-    { id: 'halwaji', name: 'الأذان ـ بصوت اباذر الحلواجي', file: 'adhan/abathar-alhalwaji.mp3' }];
+    { id: 'halwaji', name: 'الأذان ـ بصوت اباذر الحلواجي', file: 'adhan/abathar-alhalwaji.mp3' },
+    { id: 'shubbar', name: 'الأذان ـ العتبة العلوية المقدسة (الشيخ شبّر معلة) — يحتاج إنترنت', file: 'https://media.imamali.net/voice_download.php?p=10784&id=830', remote: true }];
   var AD_PRAYERS = [['Fajr', 'الفجر'], ['Dhuhr', 'الظهر'], ['Maghrib', 'المغرب']]; /* الجعفري: ثلاثة أذانات فقط */
   var AD = lsGet('anwar_adhan', null) || { on: true, voice: 'halwaji', vol: 1, p: { Fajr: true, Dhuhr: true, Maghrib: true } };
   /* الأذان مفعّل افتراضياً: مرة واحدة نفرض التفعيل حتى لو كانت هناك إعدادات قديمة مغلقة، ثم يحترم التطبيق اختيار المستخدم بعدها */
@@ -1337,7 +1338,7 @@ window.AHL_DATA = [
     catch (e) { return { date: dmy(d), min: d.getHours() * 60 + d.getMinutes() }; }
   }
   function voice() { return VOICES.filter(function (v) { return v.id === AD.voice; })[0] || VOICES[0]; }
-  function precacheVoice() { if (/^https?:$/.test(location.protocol)) { try { fetch(voice().file).catch(function () {}); } catch (e) {} } }
+  function precacheVoice() { if (/^https?:$/.test(location.protocol) && !voice().remote) { try { fetch(voice().file).catch(function () {}); } catch (e) {} } }
   function hideAd() { if (adBanner) { adBanner.remove(); adBanner = null; } }
   function stopAdhan() { try { AUD.pause(); AUD.currentTime = 0; } catch (e) {} hideAd(); }
   function showAd(label, needTap) {
@@ -1357,7 +1358,8 @@ window.AHL_DATA = [
   }
   function askNotify() { try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
   function adhanPlay(label) {
-    stopAdhan(); AUD.src = voice().file; AUD.volume = AD.vol; AUD.currentTime = 0;
+    stopAdhan(); AUD.onerror = null; AUD.src = voice().file; AUD.volume = AD.vol; AUD.currentTime = 0;
+    if (voice().remote) AUD.onerror = function () { AUD.onerror = null; AUD.src = VOICES[0].file; var q = AUD.play(); if (q && q.catch) q.catch(function () {}); };
     AUD.onended = hideAd; showAd(label, false); notifyAdhan(label);
     var p = AUD.play(); if (p && p.catch) p.catch(function () { showAd(label, true); });
   }
