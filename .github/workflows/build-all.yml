@@ -1,4 +1,5 @@
 name: build-all
+run-name: "Anwar-Al-Itra build #${{ github.run_number }} (${{ github.ref_name }})"
 on:
   workflow_dispatch:
   push:
