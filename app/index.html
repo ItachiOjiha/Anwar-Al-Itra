@@ -688,18 +688,18 @@ window.AHL_DATA = [
     if (S.meta && !S.metaCheck) S.metaCheck = 'cached';
   }
   var REC_ALLOW = [
-    { id: 'ar.abdulbasitmurattal', name: 'عبد الباسط عبد الصمد (مرتّل)' },
-    { id: 'ar.minshawi', name: 'محمد صدّيق المنشاوي' },
-    { id: 'ar.parhizgar', name: 'شهريار برهيزگار (إيران — شيعي)' },
-    { id: 'ar.alafasy', name: 'مشاري العفاسي' },
-    { id: 'ar.abdurrahmaansudais', name: 'عبد الرحمن السديس' },
-    { id: 'ar.saoodshuraym', name: 'سعود الشريم' },
-    { id: 'ar.husary', name: 'محمود خليل الحصري' },
-    { id: 'ar.ahmedajamy', name: 'أحمد العجمي' },
-    { id: 'ar.hudhaify', name: 'علي الحذيفي' },
-    { id: 'ar.shaatree', name: 'أبو بكر الشاطري' },
-    { id: 'ar.hanirifai', name: 'هاني الرفاعي' },
-    { id: 'ar.muhammadjibreel', name: 'محمد جبريل' }
+    { id: 'ar.abdulbasitmurattal', rx: /abdul\s*basit(?!.*mujawwad)/i, name: 'عبد الباسط عبد الصمد (مرتّل)' },
+    { id: 'ar.minshawi', rx: /minshaw[iy](?!.*mujawwad)/i, name: 'محمد صدّيق المنشاوي' },
+    { id: 'ar.parhizgar', rx: /parhizgar|parhiz/i, name: 'شهريار برهيزگار (إيران — شيعي)' },
+    { id: 'ar.alafasy', rx: /alafasy|afasy/i, name: 'مشاري العفاسي' },
+    { id: 'ar.abdurrahmaansudais', rx: /sudais/i, name: 'عبد الرحمن السديس' },
+    { id: 'ar.saoodshuraym', rx: /shuraym|shuraim/i, name: 'سعود الشريم' },
+    { id: 'ar.husary', rx: /husary(?!.*mujawwad)|hussary(?!.*mujawwad)/i, name: 'محمود خليل الحصري' },
+    { id: 'ar.ahmedajamy', rx: /ajamy|ajmi/i, name: 'أحمد العجمي' },
+    { id: 'ar.hudhaify', rx: /hudhaify|hudhayfi/i, name: 'علي الحذيفي' },
+    { id: 'ar.shaatree', rx: /shaatree|shatri/i, name: 'أبو بكر الشاطري' },
+    { id: 'ar.hanirifai', rx: /rifai/i, name: 'هاني الرفاعي' },
+    { id: 'ar.muhammadjibreel', rx: /jibreel|jibril/i, name: 'محمد جبريل' }
   ];
   /* قرّاء بصيغة السورة كاملة (من مكتبة mp3quran): تُجلب قائمتهم وروابطهم وقت التشغيل، ومن لا يتوفر هناك لا يظهر */
   var MQ_WANT = [
@@ -736,13 +736,13 @@ window.AHL_DATA = [
     var out = [];
     (S.mq || []).forEach(function (r) { out.push({ identifier: r.id, name: r.name + ' (سورة كاملة)', englishName: r.name, mq: true }); });
     var vb = [];
-    REC_ALLOW.forEach(function (r) { var e = S.editions.audio.filter(function (x) { return x.identifier === r.id; })[0]; if (e) vb.push({ identifier: e.identifier, name: r.name, englishName: e.englishName }); });
+    REC_ALLOW.forEach(function (r) { var e = S.editions.audio.filter(function (x) { return x.identifier === r.id; })[0] || S.editions.audio.filter(function (x) { return x.language === 'ar' && r.rx.test((x.englishName || '') + ' ' + x.identifier) && vb.every(function (v) { return v.identifier !== x.identifier; }); })[0]; if (e) vb.push({ identifier: e.identifier, name: r.name, englishName: e.englishName }); });
     return vb.concat(out);
   }
   async function pruneAudio() {
     try {
-      if (!('caches' in window)) return; var c = await caches.open('anwar-audio-v1'), ks = await c.keys();
-      for (var i = 0; i < ks.length; i++) { var u = ks[i].url; if (u.indexOf('.mp3quran.net/') === -1 && !REC_ALLOW.some(function (r) { return u.indexOf('/' + r.id + '/') !== -1; })) await c.delete(ks[i]); }
+      if (!('caches' in window) || !audioList().length) return; var c = await caches.open('anwar-audio-v1'), ks = await c.keys();
+      for (var i = 0; i < ks.length; i++) { var u = ks[i].url; if (u.indexOf('.mp3quran.net/') === -1 && !audioList().some(function (r) { return u.indexOf('/' + r.identifier + '/') !== -1; })) await c.delete(ks[i]); }
     } catch (e) {}
   }
   async function loadEditions() {
