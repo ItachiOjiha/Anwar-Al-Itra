@@ -65,6 +65,8 @@
     "copyright": "Copyright © 2026 Anwar Al-Itra",
     "publish": {
       "provider": "github",
+      "owner": "ItachiOjiha",
+      "repo": "Anwar-Al-Itra",
       "releaseType": "release"
     },
     "electronLanguages": [
@@ -103,6 +105,8 @@
   },
   "copyright": "Copyright © 2026 Anwar Al-Itra",
   "overrides": {
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "tar": "^8.1.9",
+    "minimatch@>=7 <=11.0.7": "^11.0.13"
   }
 }

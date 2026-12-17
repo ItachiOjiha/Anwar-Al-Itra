@@ -15,12 +15,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install --no-audit --no-fund
       - name: npm audit (production dependencies, high and above)
         run: npm audit --omit=dev --audit-level=high
       - name: npm audit (full report)
-        run: npm audit --audit-level=critical
+        run: npm audit --audit-level=high
   # ───────────── ويندوز: مثبّت Setup.exe + اختبار تثبيت وتشغيل حقيقي ─────────────
   windows-installer:
     needs: security-audit
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install dependencies
         shell: bash
         run: npm install
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install
       - run: npx electron-builder --linux --x64 --publish never
         env:
@@ -111,6 +111,7 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+            dist/latest-linux.yml
           if-no-files-found: error
 
   # ───────────── ماك (Intel + Apple Silicon): dmg غير موقّع ─────────────
@@ -121,7 +122,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install
       - run: npx electron-builder --mac --publish never
         env:
@@ -140,12 +141,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - run: npm install --no-save --ignore-scripts @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          java-version: 21
+      # يُضاف Capacitor داخل بيئة البناء فقط (يجب أن يُسجَّل في package.json المؤقت كي تُكتشف الإضافة)
+      - run: npm install --ignore-scripts @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/local-notifications@8
+      - name: npm audit (Android toolchain)
+        run: npm audit --audit-level=high
       - run: npx cap add android
       - name: App icons
         run: |
@@ -160,9 +164,34 @@ jobs:
           done
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#073C2D</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
       - run: npx cap sync android
+      - name: Adhan sound, permissions, version
+        run: |
+          set -e
+          mkdir -p android/app/src/main/res/raw
+          cp app/adhan/abathar-alhalwaji.mp3 android/app/src/main/res/raw/adhan.mp3
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n</manifest>#' $M
+          grep -q USE_EXACT_ALARM $M
+          V=$(node -p "require('./package.json').version")
+          CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
+          G=android/app/build.gradle
+          sed -i "s/versionCode 1$/versionCode $CODE/; s/versionName \"1.0\"/versionName \"$V\"/" $G
+          grep -q "versionName \"$V\"" $G
+          # إغلاق تنقيح WebView وadb في النسخة الموزّعة
+          printf '\nandroid { buildTypes { debug { debuggable false } } }\n' >> $G
       - run: ./gradlew assembleDebug
         working-directory: android
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk Anwar-Al-Itra.apk
+      - name: Verify APK
+        run: |
+          set -e
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT dump permissions Anwar-Al-Itra.apk | tee perms.txt
+          grep -q USE_EXACT_ALARM perms.txt
+          grep -q POST_NOTIFICATIONS perms.txt
+          $AAPT dump resources Anwar-Al-Itra.apk | grep -q 'raw/adhan'
+          ! $AAPT dump badging Anwar-Al-Itra.apk | grep -q application-debuggable
+          unzip -p Anwar-Al-Itra.apk assets/capacitor.plugins.json | tee /dev/stderr | grep -q LocalNotifications
       - uses: actions/upload-artifact@v4
         with:
           name: Android-APK
@@ -171,6 +200,7 @@ jobs:
 
   # ───────────── ويب/آيفون/أي منصة: نسخة PWA على GitHub Pages ─────────────
   pages:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -188,3 +218,20 @@ jobs:
           path: app
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # ───────────── إلحاق ملفات بقية الأنظمة بالإصدار (tag v*) ─────────────
+  release-assets:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: [windows-installer, linux, macos, android-apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{Linux-AppImage-and-deb,macOS-dmg,Android-APK}'
+          path: out
+          merge-multiple: true
+      - run: gh release upload "$GITHUB_REF_NAME" out/* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

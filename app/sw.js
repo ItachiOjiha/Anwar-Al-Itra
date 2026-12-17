@@ -1,5 +1,5 @@
 // عامل الخدمة: يحفظ ملفات التطبيق للعمل دون إنترنت (نسخة الويب/آيفون/أي منصة). لا يعترض إلا طلبات نفس الموقع.
-const V = 'anwar-v1';
+const V = 'anwar-v2';
 const SHELL = ['./', 'index.html', 'feedback-config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/imam-ali-shrine.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

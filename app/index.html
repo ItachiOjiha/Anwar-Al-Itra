@@ -1320,7 +1320,7 @@ window.AHL_DATA = [
     var m = d.meta || {};
     var res = { date: date, timings: t, lat: place.lat != null ? place.lat : m.latitude, lng: place.lng != null ? place.lng : m.longitude, tz: m.timezone, label: place.label || place.address || 'موقعك', method: (m.method && m.method.name) || '' };
     var q = null; if (res.lat != null && res.lng != null) { try { var qd = await alApi('/qibla/' + res.lat + '/' + res.lng); q = qd && qd.direction; } catch (e) {} }
-    res.date = nowIn(res.tz).date; res.qibla = q; lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); return res;
+    res.date = nowIn(res.tz).date; res.qibla = q; lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); natSchedule(false); return res;
   }
 
   /* ── الأذان التلقائي على المواقيت الجعفرية ── */
@@ -1353,7 +1353,7 @@ window.AHL_DATA = [
   function voice() { return VOICES.filter(function (v) { return v.id === AD.voice; })[0] || VOICES[0]; }
   function precacheVoice() { if (/^https?:$/.test(location.protocol) && !voice().remote) { try { fetch(voice().file).catch(function () {}); } catch (e) {} } }
   function hideAd() { if (adBanner) { adBanner.remove(); adBanner = null; } }
-  function stopAdhan() { try { AUD.pause(); AUD.currentTime = 0; } catch (e) {} hideAd(); }
+  function stopAdhan() { try { AUD.pause(); AUD.currentTime = 0; } catch (e) {} hideAd(); if (NAT) NAT.removeAllDeliveredNotifications().catch(function () {}); }
   function showAd(label, needTap) {
     hideAd(); adBanner = h('div', { id: 'adhan-banner', role: 'alert' });
     adBanner.appendChild(h('img', { src: 'img/imam-ali-shrine.png', alt: '', width: 64, height: 64, style: 'border-radius:14px;flex:none;box-shadow:0 0 0 2px rgba(245,158,11,.6)' }));
@@ -1376,6 +1376,51 @@ window.AHL_DATA = [
     AUD.onended = hideAd; showAd(label, false); notifyAdhan(label);
     var p = AUD.play(); if (p && p.catch) p.catch(function () { showAd(label, true); });
   }
+  /* ── أندرويد فقط: أذان كتنبيهات نظام مجدولة تعمل والتطبيق مغلق (لا أثر لها على بقية المنصات) ── */
+  var NAT = (function () { var C = window.Capacitor; return (C && C.getPlatform && C.getPlatform() === 'android' && C.Plugins && C.Plugins.LocalNotifications) || null; })();
+  var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
+  async function natTimes(c) {
+    var key = c.lat + ',' + c.lng, old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
+    if (same && old.items[old.items.length - 1].at > now + 20 * 864e5) return old.items;
+    try {
+      var d = new Date(), items = [];
+      for (var m = 0; m < 2; m++) {
+        var x = new Date(d.getFullYear(), d.getMonth() + m, 1);
+        var days = await alApi('/calendar/' + x.getFullYear() + '/' + (x.getMonth() + 1) + '?latitude=' + encodeURIComponent(c.lat) + '&longitude=' + encodeURIComponent(c.lng) + '&method=0&iso8601=true');
+        days.forEach(function (day) { AD_PRAYERS.forEach(function (pr) { var at = Date.parse(hm(day.timings[pr[0]])); if (at) items.push({ at: at, k: pr[0] }); }); });
+      }
+      if (!items.length) throw new Error('empty');
+      lsSet(CAL_KEY, { key: key, items: items }); return items;
+    } catch (e) { if (same) return old.items; throw e; }
+  }
+  async function natSync(ask) {
+    var perm = await NAT.checkPermissions();
+    if (AD.on && ask && perm.display !== 'granted') perm = await NAT.requestPermissions();
+    var pending = (await NAT.getPending()).notifications || [], nowId = Math.floor(Date.now() / 60000);
+    /* معرّف التنبيه = دقيقة موعده، فلا نلغي أذاناً يُرفع الآن */
+    async function clear() { var f = pending.filter(function (n) { return !AD.on || Number(n.id) > nowId; }); if (f.length) await NAT.cancel({ notifications: f.map(function (n) { return { id: Number(n.id) }; }) }); }
+    if (!AD.on || perm.display !== 'granted') { natReady = false; await clear(); return; }
+    var c = lsGet(PT_CACHE, null); if (!c || c.lat == null || c.lng == null) return;
+    var names = {}; AD_PRAYERS.forEach(function (pr) { names[pr[0]] = pr[1]; });
+    var list = (await natTimes(c)).filter(function (i) { return i.at > Date.now() + 5000 && AD.p[i.k]; }).slice(0, 190).map(function (i) {
+      return { id: Math.floor(i.at / 60000), title: 'حان وقت الأذان', body: 'حان وقت أذان ' + names[i.k] + ' — ' + (c.label || ''), channelId: NAT_CH, sound: 'adhan.mp3', schedule: { at: new Date(i.at), allowWhileIdle: true } };
+    });
+    await NAT.createChannel({ id: NAT_CH, name: 'الأذان', description: 'أذان الفجر والظهر والمغرب', importance: 5, visibility: 1, sound: 'adhan.mp3', vibration: true });
+    await clear();
+    if (list.length) await NAT.schedule({ notifications: list });
+    natReady = list.length > 0;
+    var st = document.getElementById('ad-status'); if (st) st.textContent = nextText();
+  }
+  function natSchedule(ask) { if (!NAT) return; natQueue = natQueue.then(function () { return natSync(ask); }).catch(function () {}); }
+  function natBoot() {
+    if (!NAT) return;
+    NAT.addListener('localNotificationReceived', function (n) {
+      /* صوت العتبة العلوية من الإنترنت: إن كان التطبيق ظاهراً نستبدل صوت التنبيه به */
+      if (voice().remote && !document.hidden) NAT.removeAllDeliveredNotifications().then(function () { adhanPlay(n.body); }); else showAd(n.body, false);
+    });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) natSchedule(false); });
+    natSchedule(AD.on);
+  }
   var unlocked = false;
   function unlockAudio() {
     if (unlocked) return; unlocked = true;
@@ -1387,7 +1432,7 @@ window.AHL_DATA = [
     var c = lsGet(PT_CACHE, null); if (!c || !c.timings) return;
     var n = nowIn(c.tz);
     if (c.date !== n.date) { if (Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); var pl0 = lsGet(PLACE_KEY, null); if (pl0) fetchPrayer(pl0).catch(function () {}); } return; }
-    for (var i = 0; i < AD_PRAYERS.length; i++) {
+    for (var i = 0; !natReady && i < AD_PRAYERS.length; i++) {
       var k = AD_PRAYERS[i][0]; if (!AD.p[k]) continue;
       var v = hm(c.timings[k]); if (!v) continue; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]);
       if (n.min >= tm && n.min <= tm + 2) {
@@ -1409,7 +1454,7 @@ window.AHL_DATA = [
     card.appendChild(h('div', { class: 'qr-continue__k', text: 'الأذان التلقائي' }));
     var tg = h('label', { class: 'ad-row ad-main' }, [h('span', { text: 'تشغيل الأذان تلقائياً عند دخول الوقت' })]);
     var cb = h('input', { type: 'checkbox', 'aria-label': 'تشغيل الأذان تلقائياً' }); cb.checked = !!AD.on;
-    cb.addEventListener('change', function () { AD.on = cb.checked; adSave(); unlockAudio(); if (AD.on) askNotify(); if (AD.on) precacheVoice(); document.getElementById('ad-status').textContent = nextText(); });
+    cb.addEventListener('change', function () { AD.on = cb.checked; adSave(); natSchedule(AD.on); unlockAudio(); if (AD.on) askNotify(); if (AD.on) precacheVoice(); document.getElementById('ad-status').textContent = nextText(); });
     tg.appendChild(cb); card.appendChild(tg);
     card.appendChild(h('div', { id: 'ad-status', class: 'qr-continue__s', text: nextText() }));
     var sel = h('select', { 'aria-label': 'صوت الأذان' });
@@ -1421,13 +1466,13 @@ window.AHL_DATA = [
     card.appendChild(h('label', { class: 'ad-row' }, [h('span', { text: 'مستوى الصوت' }), vol]));
     var pr = h('div', { class: 'ad-prayers' });
     AD_PRAYERS.forEach(function (x) {
-      var c = h('input', { type: 'checkbox' }); c.checked = !!AD.p[x[0]]; c.addEventListener('change', function () { AD.p[x[0]] = c.checked; adSave(); document.getElementById('ad-status').textContent = nextText(); });
+      var c = h('input', { type: 'checkbox' }); c.checked = !!AD.p[x[0]]; c.addEventListener('change', function () { AD.p[x[0]] = c.checked; adSave(); natSchedule(false); document.getElementById('ad-status').textContent = nextText(); });
       pr.appendChild(h('label', { class: 'ad-chip' }, [c, h('span', { text: x[1] })]));
     });
     card.appendChild(h('div', { class: 'qr-continue__s', text: 'الصلوات التي يُرفع لها الأذان:' })); card.appendChild(pr);
     var test = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تجربة الصوت', onclick: function () { unlockAudio(); adhanPlay('تجربة: ' + voice().name); } });
     card.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [test, h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إيقاف الصوت', onclick: stopAdhan })]));
-    card.appendChild(h('p', { class: 'qr-continue__s', text: 'يعمل الأذان والتطبيق مفتوح على الجهاز (في تبويب أو كتطبيق مثبّت). تمنع المتصفحات التشغيل التلقائي حتى تلمس الشاشة مرة واحدة بعد فتح التطبيق، وقد تُبطئ المتصفحات التبويبات المخفية. لا يعمل والتطبيق مغلق.' }));
+    card.appendChild(h('p', { class: 'qr-continue__s', text: NAT ? 'على أندرويد يُرفع الأذان كتنبيه من النظام بصوت أباذر الحلواجي حتى والتطبيق مغلق، ويتبع مستوى صوت الإشعارات. اسمح بالإشعارات، وافتح التطبيق مرة في الشهر على الأقل لتجديد المواعيد.' : 'يعمل الأذان والتطبيق مفتوح على الجهاز (في تبويب أو كتطبيق مثبّت). تمنع المتصفحات التشغيل التلقائي حتى تلمس الشاشة مرة واحدة بعد فتح التطبيق، وقد تُبطئ المتصفحات التبويبات المخفية. لا يعمل والتطبيق مغلق.' }));
     return card;
   }
   function adhanBoot() {
@@ -1437,6 +1482,7 @@ window.AHL_DATA = [
     if (AD.on && (!c || !c.timings || c.date !== nowIn(c.tz).date)) { lastRefresh = Date.now(); var sp = lsGet(PLACE_KEY, null); if (sp) fetchPrayer(sp).catch(function () {}); else autoPlace().then(function (p) { if (p) return fetchPrayer(p); }).catch(function () {}); }
     if (AD.on) { precacheVoice(); askNotify(); }
     setTimeout(adhanTick, 2000);
+    natBoot();
   }
   var compassOn = false;
   function renderPrayer() {
@@ -1505,7 +1551,7 @@ window.AHL_DATA = [
 
   /* ── ملاحظات وآراء المستخدمين (Supabase REST؛ يتطلب إنترنت) ── */
   var FB_KINDS = [['quran', 'آية قرآنية غير صحيحة'], ['text', 'معلومة أو نص خاطئ'], ['app', 'مشكلة في التطبيق'], ['idea', 'اقتراح'], ['other', 'أخرى']];
-  var FB_ISSUES = 'https://github.com/hayder70/Anwar-Al-Itra/issues/new';
+  var FB_ISSUES = 'https://github.com/ItachiOjiha/Anwar-Al-Itra/issues/new';
   function fbCfg() { var c = window.ANWAR_FEEDBACK || {}; return (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.url || '') && typeof c.anonKey === 'string' && c.anonKey.length > 20) ? c : null; }
   function devId() {
     var d = lsGet('anwar_dev', null);
@@ -1606,6 +1652,6 @@ window.AHL_DATA = [
 })();
 
 </script>
-<script>if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+<script>if(!(window.Capacitor && window.Capacitor.getPlatform() === "android") && "serviceWorker" in navigator && /^https?:$/.test(location.protocol)){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body>
 </html>
