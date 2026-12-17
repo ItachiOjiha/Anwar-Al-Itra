@@ -1207,11 +1207,24 @@ window.AHL_DATA = [
   async function playFrom(n, single) {
     if (!S.cur || !(await ensureAudio())) return; A.single = !!single; playAyah(isMq(S.set.reciter) ? 1 : n);
   }
+  /* إن تعذّر الصوت من المصدر الأول نجرّب مصدراً بديلاً (CDN) ثم نُظهر رسالة واضحة بدل الصمت */
+  var EV_ALT = { 'Abdul_Basit_Murattal_192kbps': 'ar.abdulbasitmurattal', 'Minshawy_Murattal_128kbps': 'ar.minshawi', 'Parhizgar_48kbps': 'ar.parhizgar' };
+  function altUrls(url) {
+    var m = /^https:\/\/everyayah\.com\/data\/([A-Za-z0-9_]+)\/(\d{3})(\d{3})\.mp3$/.exec(url || ''); if (!m || !EV_ALT[m[1]] || !S.meta) return [];
+    var sn = +m[2], an = +m[3], g = an; for (var i = 0; i < sn - 1; i++) g += S.meta[i].numberOfAyahs;
+    return ['128', '64', '192'].map(function (b) { return 'https://cdn.islamic.network/quran/audio/' + b + '/' + EV_ALT[m[1]] + '/' + g + '.mp3'; }).filter(okAudioUrl);
+  }
   function playAyah(n) {
     var it = A.list.filter(function (x) { return x.n === n; })[0]; if (!it || !it.url) { stopAudio(); toast('لا يتوفر صوت لهذه الآية'); return; }
     A.n = n; var tok = (A.tok = (A.tok || 0) + 1);
     resolveAudio(it.url).then(function (src) {
       if (tok !== A.tok) return; audio.src = src; audio.playbackRate = S.set.speed || 1;
+      var alts = src === it.url ? altUrls(it.url) : [], ai = 0;
+      audio.onerror = function () {
+        if (tok !== A.tok) return;
+        if (ai < alts.length) { audio.src = alts[ai++]; var q = audio.play(); if (q && q.catch) q.catch(function () {}); }
+        else { audio.onerror = null; toast('تعذّر تحميل الصوت — تحقق من الاتصال أو جرّب قارئاً آخر'); }
+      };
       var p = audio.play(); if (p && p.catch) p.catch(function () { toast('تعذّر تشغيل الصوت'); });
     });
     A.playing = true; markPlaying(); drawPlayer(); var el = isMq(S.set.reciter) ? null : document.getElementById('qa-' + n); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
