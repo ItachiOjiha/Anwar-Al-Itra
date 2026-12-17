@@ -98,6 +98,13 @@
         }
       ],
       "artifactName": "Anwar-Al-Itra-mac-${arch}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
     }
   },
   "dependencies": {
@@ -107,6 +114,8 @@
   "overrides": {
     "semver": "^7.8.6",
     "tar": "^8.1.9",
-    "minimatch@>=7 <=11.0.7": "^11.0.13"
+    "minimatch@>=7 <=11.0.7": "^11.0.13",
+    "@electron/asar": "^4.3.4",
+    "glob": "^14.0.6"
   }
 }
