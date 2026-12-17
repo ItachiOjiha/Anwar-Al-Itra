@@ -37,6 +37,27 @@ function setupUpdater() {
   setInterval(check, 6 * 60 * 60 * 1000);
 }
 
+// ===== التشغيل مع بدء الجهاز (ليُرفع الأذان دون فتح التطبيق يدوياً) =====
+// ويندوز وماك عبر إعدادات النظام، ولينكس عبر ملف autostart. يُفعَّل مرة واحدة ثم يُحترم اختيار المستخدم.
+const linuxAutoFile = () => path.join(app.getPath('appData'), 'autostart', 'anwar-al-itra.desktop');
+function getAutoStart() {
+  if (process.platform === 'linux') return fs.existsSync(linuxAutoFile());
+  return !!app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+}
+function setAutoStart(on) {
+  if (process.platform !== 'linux') { app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] }); return; }
+  try {
+    if (!on) { fs.rmSync(linuxAutoFile(), { force: true }); return; }
+    const exe = (process.env.APPIMAGE || process.execPath).replace(/["\\`$]/g, '\\$&');
+    fs.mkdirSync(path.dirname(linuxAutoFile()), { recursive: true });
+    fs.writeFileSync(linuxAutoFile(), '[Desktop Entry]\nType=Application\nName=Anwar Al-Itra\nExec="' + exe + '" --hidden\nTerminal=false\n');
+  } catch (e) {}
+}
+function autoStartOnce() {
+  if (!app.isPackaged || cfg.autoStartSet) return;
+  setAutoStart(true); cfg.autoStartSet = true; saveCfg();
+}
+
 function showWindow() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
@@ -60,7 +81,7 @@ function createWindow() {
   // ملف التطبيق منفصل عن البرنامج: resources\app-content\index.html (يمكن تعديله دون إعادة بناء)
   const contentDir = app.isPackaged ? path.join(process.resourcesPath, 'app-content') : path.join(__dirname, 'app');
   win.loadFile(path.join(contentDir, 'index.html'));
-  win.once('ready-to-show', () => { if (!startHidden) win.show(); });
+  win.once('ready-to-show', () => { if (!startHidden && !(process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)) win.show(); });
 
   // إغلاق النافذة = إخفاؤها في الصينية، والخروج الحقيقي من قائمة الصينية فقط
   win.on('close', (e) => {
@@ -92,8 +113,8 @@ function createTray() {
   const build = () => Menu.buildFromTemplate([
     { label: 'فتح التطبيق', click: showWindow },
     { type: 'separator' },
-    { label: 'التشغيل مع ويندوز (لرفع الأذان بعد تشغيل الجهاز)', type: 'checkbox', checked: !!app.getLoginItemSettings().openAtLogin,
-      click: (item) => { app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }); } },
+    { label: 'التشغيل مع بدء الجهاز (لرفع الأذان)', type: 'checkbox', checked: getAutoStart(),
+      click: (item) => { setAutoStart(item.checked); } },
     { label: 'التحقق من التحديثات', click: () => { try { if (autoUpdater) autoUpdater.checkForUpdates().catch(() => {}); } catch (e) {} } },
     { type: 'separator' },
     { label: 'خروج', click: () => { quitting = true; app.quit(); } }
@@ -125,7 +146,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
     cfgPath = path.join(app.getPath('userData'), 'desktop.json'); loadCfg();
-    allowApiCors(); createWindow(); createTray(); setupUpdater();
+    autoStartOnce(); allowApiCors(); createWindow(); createTray(); setupUpdater();
   });
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => { /* نبقى في الصينية */ });
