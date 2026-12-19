@@ -1419,7 +1419,8 @@ window.AHL_DATA = [
   }
   /* ── أندرويد فقط: أذان كتنبيهات نظام مجدولة تعمل والتطبيق مغلق (لا أثر لها على بقية المنصات) ── */
   var NAT = (function () { var C = window.Capacitor; return (C && C.getPlatform && C.getPlatform() === 'android' && C.Plugins && C.Plugins.LocalNotifications) || null; })();
-  var PW = (function () { var C = window.Capacitor; try { return NAT && C.registerPlugin ? C.registerPlugin('AnwarPower') : null; } catch (e) { return null; } })();
+  /* الإضافة الأصلية AnwarPower: تُقرأ من Capacitor.Plugins (التطبيق لا يحمّل مكتبة Capacitor للواجهة، فلا registerPlugin) */
+  var PW = (function () { var C = window.Capacitor; if (!NAT) return null; try { if (C.Plugins && C.Plugins.AnwarPower) return C.Plugins.AnwarPower; } catch (e) {} try { return C.registerPlugin ? C.registerPlugin('AnwarPower') : null; } catch (e) { return null; } })();
   var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
   function natLocal(c) {
     var n = nowIn(c.tz).date.split('-'), items = [];
@@ -1483,8 +1484,9 @@ window.AHL_DATA = [
     row('batt', 'السماح بالعمل في الخلفية (موصى به)', 'يمنع الجهاز من إيقاف التطبيق لتوفير البطارية، وضروري في شاومي وهواوي وأوبو وسامسونغ. الضغط على المفعّل يفتح إعدادات الجهاز لتغييره.', function () { return PW.status().then(function (b) { return b.ignoring ? PW.openBatterySettings() : PW.request(); }); });
     async function refresh() {
       try {
-        var p = await NAT.checkPermissions(), b = PW ? await PW.info() : { ignoring: true };
+        var p = await NAT.checkPermissions(), b = PW ? await PW.info() : { ignoring: false };
         rows.notif.checked = p.display === 'granted'; rows.batt.checked = !!b.ignoring;
+        if (!PW) { diag.textContent = 'الإضافة الأصلية غير محمّلة. الإضافات المتاحة: ' + Object.keys(window.Capacitor.Plugins || {}).join(', '); }
         if (PW) {
           var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
           d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + ' (المجدول: ' + b.count + ')');
@@ -1496,7 +1498,7 @@ window.AHL_DATA = [
       } catch (x) { head.textContent = 'تعذّر قراءة الإعدادات.'; }
     }
     wrap.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--gold', text: 'تجربة: تنبيه بعد 20 ثانية', onclick: function () {
-      if (!PW) { head.textContent = 'ميزة التجربة غير متوفرة في هذه النسخة.'; return; }
+      if (!PW) { head.textContent = 'تعذّر تحميل مكوّن المنبّه في التطبيق؛ أرسل لي النص الظاهر أسفل.'; refresh(); return; }
       PW.test({ seconds: 20 }).then(function () { head.textContent = 'ضُبط المنبّه. اقفل الشاشة الآن؛ يرنّ بعد 20 ثانية. وبعدها افتح التطبيق وانظر سطر «آخر تنبيه وصل» أدناه.'; refresh(); })
         .catch(function (e) { head.textContent = 'تعذّر ضبط المنبّه: ' + (e && e.message || e); });
     } }));
