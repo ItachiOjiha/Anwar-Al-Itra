@@ -175,6 +175,10 @@ jobs:
           sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $M
           grep -q 'android:allowBackup="false"' $M
           grep -q usesCleartextTraffic $M || sed -i '0,/<application/s#<application#<application android:usesCleartextTraffic="false"#' $M
+          # تحصين: منع النسخ الاحتياطي لبيانات التطبيق عبر adb ومنع الاتصال غير المشفّر
+          sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $M
+          grep -q 'android:allowBackup="false"' $M
+          grep -q usesCleartextTraffic $M || sed -i '0,/<application/s#<application#<application android:usesCleartextTraffic="false"#' $M
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>#' $M
           grep -q USE_EXACT_ALARM $M
           # إضافة صغيرة تتيح استثناء التطبيق من توفير البطارية ليعمل الأذان في وضع السكون
@@ -203,6 +207,9 @@ jobs:
           $AAPT dump resources Anwar-Al-Itra.apk | grep -q 'raw/adhan'
           ! $AAPT dump badging Anwar-Al-Itra.apk | grep -q application-debuggable
           grep -q REQUEST_IGNORE_BATTERY_OPTIMIZATIONS perms.txt
+          $AAPT dump xmltree --file AndroidManifest.xml Anwar-Al-Itra.apk > manifest.txt
+          grep -E 'allowBackup.*(false|0x0)' manifest.txt
+          grep -E 'usesCleartextTraffic.*(false|0x0)' manifest.txt
           $AAPT dump xmltree --file AndroidManifest.xml Anwar-Al-Itra.apk | tee manifest.txt | grep -E 'allowBackup.*(false|0x0)'
           grep -E 'usesCleartextTraffic.*(false|0x0)' manifest.txt
           rm -rf dex && mkdir dex && unzip -q -o Anwar-Al-Itra.apk 'classes*.dex' -d dex
