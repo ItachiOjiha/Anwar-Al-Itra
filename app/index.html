@@ -1430,14 +1430,16 @@ window.AHL_DATA = [
     }
     return items;
   }
+  function withTimeout(p, ms) { return new Promise(function (res, rej) { var t = setTimeout(function () { rej(new Error('timeout')); }, ms); p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); }); }); }
   async function natTimes(c) {
     var key = c.lat + ',' + c.lng, old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
     if (same && old.items[old.items.length - 1].at > now + 20 * 864e5) return old.items;
+    if (navigator.onLine === false) return natLocal(c);
     try {
       var d = new Date(), items = [];
       for (var m = 0; m < 2; m++) {
         var x = new Date(d.getFullYear(), d.getMonth() + m, 1);
-        var days = await alApi('/calendar/' + x.getFullYear() + '/' + (x.getMonth() + 1) + '?latitude=' + encodeURIComponent(c.lat) + '&longitude=' + encodeURIComponent(c.lng) + '&method=0&iso8601=true');
+        var days = await withTimeout(alApi('/calendar/' + x.getFullYear() + '/' + (x.getMonth() + 1) + '?latitude=' + encodeURIComponent(c.lat) + '&longitude=' + encodeURIComponent(c.lng) + '&method=0&iso8601=true'), 8000);
         days.forEach(function (day) { AD_PRAYERS.forEach(function (pr) { var at = Date.parse(hm(day.timings[pr[0]])); if (at) items.push({ at: at, k: pr[0] }); }); });
       }
       if (!items.length) throw new Error('empty');
@@ -1491,7 +1493,7 @@ window.AHL_DATA = [
           var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
           d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + ' (المجدول: ' + b.count + ')');
           d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
-          d.push('آخر تنبيه وصل: ' + f(b.lastFire)); if (b.lastError) d.push('خطأ: ' + b.lastError);
+          d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); if (b.lastError) d.push('خطأ: ' + b.lastError);
           diag.textContent = d.join('\n');
         }
         head.textContent = p.display !== 'granted' ? '✗ الأذان لن يعمل: فعّل الإشعارات.' : (b.ignoring ? '✓ الأذان جاهز للعمل في وضع السكون.' : '✓ الأذان يعمل. وللثبات في السكون فعّل «السماح بالعمل في الخلفية».');

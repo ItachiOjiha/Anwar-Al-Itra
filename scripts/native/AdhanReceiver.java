@@ -8,7 +8,10 @@ public class AdhanReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         long at = intent.getLongExtra("at", System.currentTimeMillis());
-        AdhanAlarm.prefs(context).edit().putLong("lastFire", System.currentTimeMillis()).remove("lastError").apply();
+        boolean isTest = intent.getBooleanExtra("test", false);
+        String hk = isTest ? "handledTest" : "handledAdhan";
+        if (at <= AdhanAlarm.prefs(context).getLong(hk, 0)) return; /* المنبّه الاحتياطي: سبق التعامل مع هذا الموعد */
+        AdhanAlarm.prefs(context).edit().putLong(hk, at).putLong("lastFire", System.currentTimeMillis()).putLong("lastDue", at).remove("lastError").apply();
         try {
             AdhanAlarm.show(context, at, intent.getStringExtra("title"), intent.getStringExtra("body"));
         } catch (Throwable t) {

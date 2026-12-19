@@ -25,10 +25,12 @@ final class AdhanAlarm {
 
     private AdhanAlarm() { }
 
-    static PendingIntent firePi(Context c, long at, String title, String body, boolean test) {
+    static PendingIntent firePi(Context c, long at, String title, String body, boolean test) { return firePi(c, at, title, body, test, false); }
+
+    static PendingIntent firePi(Context c, long at, String title, String body, boolean test, boolean backup) {
         Intent i = new Intent(c, AdhanReceiver.class).setAction(ACTION)
             .putExtra("at", at).putExtra("title", title).putExtra("body", body).putExtra("test", test);
-        return PendingIntent.getBroadcast(c, test ? 7002 : 7001, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getBroadcast(c, (test ? 7002 : 7001) + (backup ? 10 : 0), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     static PendingIntent showPi(Context c) {
@@ -40,6 +42,17 @@ final class AdhanAlarm {
     static void setClock(Context c, long trigger, PendingIntent p) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am != null) am.setAlarmClock(new AlarmManager.AlarmClockInfo(trigger, showPi(c)), p);
+    }
+
+    /** منبّه احتياطي مستقل (exact + allowWhileIdle) بعد المنبّه الأساسي بثانيتين؛ المستقبِل يتجاهل المكرر. */
+    static void setBackup(Context c, long at, long trigger, String title, String body, boolean test) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            PendingIntent p = firePi(c, at, title, body, test, true);
+            if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger + 2000L, p);
+            else am.setExact(AlarmManager.RTC_WAKEUP, trigger + 2000L, p);
+        } catch (Throwable ignored) { }
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
@@ -55,12 +68,14 @@ final class AdhanAlarm {
                 JSONObject o = arr.getJSONObject(i);
                 long at = o.optLong("at", 0);
                 if (at > now - 120000L) {
-                    setClock(c, Math.max(at, now + 1000L), firePi(c, at, o.optString("title"), o.optString("body"), false));
+                    long trig = Math.max(at, now + 1000L);
+                    setClock(c, trig, firePi(c, at, o.optString("title"), o.optString("body"), false));
+                    setBackup(c, at, trig, o.optString("title"), o.optString("body"), false);
                     return;
                 }
             }
         } catch (Exception ignored) { }
-        if (am != null) am.cancel(firePi(c, 0, "", "", false));
+        if (am != null) { am.cancel(firePi(c, 0, "", "", false)); am.cancel(firePi(c, 0, "", "", false, true)); }
     }
 
     static void dropUpTo(Context c, long at) {
