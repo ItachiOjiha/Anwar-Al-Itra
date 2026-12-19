@@ -1741,7 +1741,7 @@ window.AHL_DATA = [
       out.appendChild(h('div', { class: 'qr-note', text: 'طريقة الحساب: ' + (res.method || 'الشيعة الاثنا عشرية، معهد ليفا، قم') + '. تختلف الأوقات بين المراجع بدقائق، فالمرجع في الاحتياط هو مرجع التقليد.' }));
     }
     function enableCompass(q, arrow, btn) {
-      var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, cur = 0, curSet = false, raf = 0, absSeen = false, got = false, lastAcc = -1, calUntil = 0, onT = 0;
+      var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, cur = 0, curSet = false, raf = 0, absSeen = false, lastAbs = 0, got = false, lastAcc = -1, calUntil = 0, onT = 0;
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite', text: '' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)' });
       if (btn.parentNode) { btn.parentNode.insertBefore(cal, btn.nextSibling); btn.parentNode.insertBefore(info, cal.nextSibling); }
@@ -1752,17 +1752,11 @@ window.AHL_DATA = [
       function headingOf(e) {
         if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) { if (typeof e.webkitCompassAccuracy === 'number') lastAcc = e.webkitCompassAccuracy; return e.webkitCompassHeading; }
         if (e.alpha == null) return null;
-        if (e.beta == null || e.gamma == null) return norm(360 - e.alpha + scrAngle());
-        var a = e.alpha * D2R, bt = e.beta * D2R, g = e.gamma * D2R, cA = Math.cos(a), sA = Math.sin(a), sB = Math.sin(bt), cG = Math.cos(g), sG = Math.sin(g);
-        var vx = -cA * sG - sA * sB * cG, vy = -sA * sG + cA * sB * cG;
-        var cB = Math.cos(bt), tx = -sA * cB, ty = cA * cB; /* محور أعلى الجهاز: أدق حين يكون الجهاز أفقياً */
-        if (tx * tx + ty * ty >= vx * vx + vy * vy) { vx = tx; vy = ty; }
-        return norm(Math.atan2(vx, vy) / D2R + scrAngle());
+        return norm(360 - e.alpha); /* الطريقة الأصلية المجرَّبة: اتجاه أعلى الجهاز وهو أفقي */
       }
       function onEv(e) {
-        if (e.type === 'deviceorientationabsolute') absSeen = true;
-        else if (absSeen && typeof e.webkitCompassHeading !== 'number') return; /* تجاهل القراءة النسبية (غير مرتبطة بالشمال) فهي سبب الاهتزاز */
-        if (e.type === 'deviceorientation' && e.absolute === false && typeof e.webkitCompassHeading !== 'number') return;
+        if (e.type === 'deviceorientationabsolute') { absSeen = true; lastAbs = Date.now(); }
+        else if (typeof e.webkitCompassHeading !== 'number' && Date.now() - lastAbs < 2000) return; /* القراءة المطلقة متوفرة: تجاهل النسبية */
         var hd = headingOf(e); if (hd == null || !isFinite(hd)) return;
         got = true;
         var k = Date.now() < calUntil ? 0.5 : 0.12; /* مرشّح تمرير منخفض على الجيب وجيب التمام لتفادي قفزة 0/360 */
@@ -1781,7 +1775,7 @@ window.AHL_DATA = [
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
-        sx = sy = 0; have = false; curSet = false; absSeen = false; calUntil = Date.now() + 8000;
+        sx = sy = 0; have = false; curSet = false; calUntil = Date.now() + 8000;
         info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
         clearTimeout(onT); onT = setTimeout(function () { calUntil = 0; info.textContent = 'تمت المعايرة. ضع الجهاز أفقياً وانتظر ثانيتين حتى يثبت السهم.'; }, 8000);
       });
