@@ -39,7 +39,11 @@
 
   </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap" />
-<style id="qr-style">.qr-btn--green{background:#16a34a!important;border-color:#4ade80!important;color:#fff!important;box-shadow:0 0 14px rgba(74,222,128,.6)}
+<style id="qr-style">.qd{position:relative;width:260px;height:260px;max-width:80vw;max-height:80vw;margin:6px auto}
+.qd-d{position:absolute;inset:0;will-change:transform}
+.qd-d svg{width:100%;height:100%;display:block;color:var(--qr-gold)}
+.qd-p{position:absolute;top:-6px;left:50%;margin-left:-11px;width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:20px solid #34d399;filter:drop-shadow(0 0 5px rgba(52,211,153,.8));z-index:2}
+.qr-btn--green{background:#16a34a!important;border-color:#4ade80!important;color:#fff!important;box-shadow:0 0 14px rgba(74,222,128,.6)}
 
 .birth-glow{position:relative;overflow:hidden;animation:bGlow 2.4s ease-in-out infinite}
 @keyframes bGlow{0%,100%{box-shadow:0 0 14px 2px rgba(52,211,153,.45),inset 0 0 18px rgba(52,211,153,.18)}50%{box-shadow:0 0 34px 8px rgba(110,255,180,.85),inset 0 0 30px rgba(52,211,153,.35)}}
@@ -1730,18 +1734,26 @@ window.AHL_DATA = [
       PT_ROWS.forEach(function (rw) { var v = hm(res.timings[rw[0]]); if (!v) return; tbl.appendChild(h('div', { class: 'pt-row' + (rw[0] === nextKey ? ' is-next' : '') }, [h('span', { text: rw[1] }), h('b', { text: v, dir: 'ltr' })])); });
       out.appendChild(tbl);
       if (res.qibla != null) {
-        var arrow = h('div', { class: 'pt-arrow', id: 'pt-arrow' }); arrow.innerHTML = icon('compass');
+        var arrow = qiblaDial(res.qibla);
         var deg = Math.round(res.qibla * 10) / 10;
         var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0, cbtn = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تفعيل البوصلة', onclick: function () { enableCompass(res.qibla, arrow, cbtn, res.lat, res.lng); } });
         if (!touch) { cbtn.style.display = 'none'; arrow.style.display = 'none'; }
         out.appendChild(h('div', { class: 'qr-card pt-qibla' }, [h('div', { class: 'qr-continue__k', text: 'اتجاه القبلة' }), h('div', { class: 'qr-continue__v', text: 'القبلة: ' + deg + '° من الشمال الحقيقي (باتجاه عقارب الساعة)' }), arrow, cbtn,
-          h('p', { class: 'qr-continue__s', text: touch ? 'فعّل البوصلة على جهاز فيه مستشعر اتجاه، وانتبه إلى أن الأجهزة المعدنية القريبة تؤثر على الدقة.' : 'الزاوية مقيسة من الشمال الحقيقي باتجاه عقارب الساعة. الحواسيب المكتبية والمحمولة لا تملك بوصلة، فاستعمل بوصلة هاتفك أو حدّد الاتجاه بهذه الزاوية.' })]));
-        arrow.style.transform = 'rotate(' + res.qibla + 'deg)';
+          h('p', { class: 'qr-continue__s', text: touch ? 'فعّل البوصلة على جهاز فيه مستشعر اتجاه (يبقى الشمال ثابتاً وتتحرك علامة الكعبة حتى تصل إلى المثلث الأخضر)، وانتبه إلى أن الأجهزة المعدنية القريبة تؤثر على الدقة.' : 'الزاوية مقيسة من الشمال الحقيقي باتجاه عقارب الساعة. الحواسيب المكتبية والمحمولة لا تملك بوصلة، فاستعمل بوصلة هاتفك أو حدّد الاتجاه بهذه الزاوية.' })]));
       }
       out.appendChild(h('div', { class: 'qr-note', text: 'طريقة الحساب: ' + (res.method || 'الشيعة الاثنا عشرية، معهد ليفا، قم') + '. تختلف الأوقات بين المراجع بدقائق، فالمرجع في الاحتياط هو مرجع التقليد.' }));
     }
+    function qiblaDial(q) {
+      var d = h('div', { class: 'qd', id: 'pt-arrow', 'aria-hidden': 'true' }), r = h('div', { class: 'qd-d' }), t = '';
+      for (var a = 0; a < 360; a += 10) { var big = a % 30 === 0, rad = a * Math.PI / 180, r1 = big ? 82 : 87, sn = Math.sin(rad), cs = Math.cos(rad); t += '<line x1="' + (r1 * sn).toFixed(1) + '" y1="' + (-r1 * cs).toFixed(1) + '" x2="' + (92 * sn).toFixed(1) + '" y2="' + (-92 * cs).toFixed(1) + '" stroke="currentColor" stroke-width="' + (big ? 2 : 1) + '" opacity=".7"/>'; }
+      r.innerHTML = '<svg viewBox="-100 -100 200 200"><circle r="96" fill="rgba(0,0,0,.25)" stroke="currentColor" stroke-width="2"/>' + t +
+        '<g font-size="15" font-weight="700" text-anchor="middle" fill="currentColor"><text y="-62" fill="#f87171">ش</text><text x="62" y="5">ق</text><text y="72">ج</text><text x="-62" y="5">غ</text></g>' +
+        '<g transform="rotate(' + (+q || 0) + ')"><line y1="0" y2="-58" stroke="#34d399" stroke-width="3" stroke-linecap="round"/><rect x="-11" y="-80" width="22" height="22" rx="3" fill="#111" stroke="#34d399" stroke-width="3"/><path d="M-11 -73h22" stroke="#fbbf24" stroke-width="3"/></g><circle r="4" fill="currentColor"/></svg>';
+      d.appendChild(r); d.appendChild(h('div', { class: 'qd-p' })); return d;
+    }
     function enableCompass(q, arrow, btn, clat, clng) {
       var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, cur = 0, curSet = false, raf = 0, absSeen = false, lastAbs = 0, got = false, lastAcc = -1, calUntil = 0, onT = 0;
+      var dial = arrow.querySelector('.qd-d') || arrow;
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite', text: '' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)' });
       if (btn.parentNode) { btn.parentNode.insertBefore(cal, btn.nextSibling); btn.parentNode.insertBefore(info, cal.nextSibling); }
@@ -1775,10 +1787,10 @@ window.AHL_DATA = [
         raf = 0; if (!have) return;
         var t = norm(Math.atan2(sx, sy) / D2R);
         if (!curSet) { cur = t; curSet = true; } else { var d = diff(t, cur); if (Math.abs(d) < 0.8) d = 0; cur += d * 0.3; }
-        arrow.style.transform = 'rotate(' + (q - cur) + 'deg)';
+        dial.style.transform = 'rotate(' + (-cur) + 'deg)'; /* الشمال يبقى شمالاً، وعلامة القبلة تثبت على اتجاهها الحقيقي */
         var off = Math.abs(diff(q, cur));
         if (Date.now() < calUntil) info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
-        else info.textContent = 'اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر الجهاز حتى يتجه السهم إلى الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
+        else info.textContent = 'اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى تصل علامة الكعبة الخضراء إلى المثلث الأخضر في الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
