@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.PowerManager;
 import android.provider.Settings;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -38,6 +39,26 @@ public class PowerPlugin extends Plugin {
                 getContext().startActivity(j);
             } catch (Exception ignored) { }
         }
+        call.resolve();
+    }
+
+    /** يحفظ جدول الأذانات [{at,title,body}] ويضبط منبّه النظام التالي (قائمة فارغة = إيقاف). */
+    @PluginMethod
+    public void schedule(PluginCall call) {
+        JSArray items = call.getArray("items");
+        AdhanAlarm.save(getContext(), items == null ? "[]" : items.toString());
+        AdhanAlarm.scheduleNext(getContext());
+        JSObject r = new JSObject();
+        r.put("count", items == null ? 0 : items.length());
+        call.resolve(r);
+    }
+
+    /** تنبيه تجريبي بعد عدد من الثواني، بنفس آلية الأذان الحقيقي. */
+    @PluginMethod
+    public void test(PluginCall call) {
+        int sec = call.getInt("seconds", 20);
+        long at = System.currentTimeMillis() + sec * 1000L;
+        AdhanAlarm.setClock(getContext(), at, AdhanAlarm.firePi(getContext(), at, "تجربة الأذان", "إن سمعت هذا الصوت فالأذان سيعمل في وقته", true));
         call.resolve();
     }
 }
