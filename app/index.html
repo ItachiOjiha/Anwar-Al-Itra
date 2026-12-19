@@ -1376,9 +1376,59 @@ window.AHL_DATA = [
     AUD.onended = hideAd; showAd(label, false); notifyAdhan(label);
     var p = AUD.play(); if (p && p.catch) p.catch(function () { showAd(label, true); });
   }
+/* مواقيت جعفرية محلية بلا إنترنت: الفجر 16° والمغرب 4° (الشمس تحت الأفق) والظهر عند الزوال. */
+  function jafariLocal(lat, lng, y, m, d, off) {
+    var R = Math.PI / 180;
+    function fix(a, b) { a = a - b * Math.floor(a / b); return a < 0 ? a + b : a; }
+    var jd = Date.UTC(y, m - 1, d) / 864e5 + 2440587.5 - lng / 360;
+    function sun(t) {
+      var D = jd + t - 2451545.0, g = fix(357.529 + 0.98560028 * D, 360), q = fix(280.459 + 0.98564736 * D, 360);
+      var L = fix(q + 1.915 * Math.sin(g * R) + 0.020 * Math.sin(2 * g * R), 360), e = 23.439 - 0.00000036 * D;
+      var ra = Math.atan2(Math.cos(e * R) * Math.sin(L * R), Math.cos(L * R)) / R / 15;
+      return { decl: Math.asin(Math.sin(e * R) * Math.sin(L * R)) / R, eqt: q / 15 - fix(ra, 24) };
+    }
+    function mid(t) { return fix(12 - sun(t).eqt, 24); }
+    function at(angle, t, ccw) {
+      var dc = sun(t).decl, v = (-Math.sin(angle * R) - Math.sin(dc * R) * Math.sin(lat * R)) / (Math.cos(dc * R) * Math.cos(lat * R));
+      if (v < -1 || v > 1) return NaN;
+      return mid(t) + (ccw ? -1 : 1) * Math.acos(v) / R / 15;
+    }
+    var z = { Fajr: 5, Sunrise: 6, Dhuhr: 12, Sunset: 18, Maghrib: 18 };
+    for (var i = 0; i < 2; i++) {
+      var k = {}; for (var n in z) k[n] = z[n] / 24;
+      z = { Fajr: at(16, k.Fajr, true), Sunrise: at(0.833, k.Sunrise, true), Dhuhr: mid(k.Dhuhr), Sunset: at(0.833, k.Sunset, false), Maghrib: at(4, k.Maghrib, false) };
+    }
+    var o = {};
+    for (var n2 in z) { var v = z[n2]; if (isNaN(v)) { o[n2] = null; continue; } v = fix(v + off - lng / 15, 24) ; o[n2] = v; }
+    return o; /* ساعات عشرية بتوقيت المنطقة */
+  }
+  function tzOffsetH(tz, ms) {
+    try { var o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date(ms)).forEach(function (p) { o[p.type] = p.value; });
+      return (Date.UTC(+o.year, +o.month - 1, +o.day, (+o.hour) % 24, +o.minute, +o.second) - Math.floor(ms / 1000) * 1000) / 36e5; }
+    catch (e) { return -new Date(ms).getTimezoneOffset() / 60; }
+  }
+  function fmtH(v) { var m = Math.round(v * 60) % 1440; return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
+  /* مواقيت يوم معيّن (بتوقيت مدينة المستخدم) من الإحداثيات المحفوظة، دون إنترنت */
+  function localDay(c, y, m, d) {
+    var off = tzOffsetH(c.tz, Date.UTC(y, m - 1, d, 9)); return { t: jafariLocal(+c.lat, +c.lng, y, m, d, off), off: off };
+  }
+  function curTimings(c) {
+    var n = nowIn(c.tz); if (c.date === n.date) return c.timings; if (c.lat == null || c.lng == null) return null;
+    var p = n.date.split('-'), r = localDay(c, +p[2], +p[1], +p[0]), o = {};
+    AD_PRAYERS.forEach(function (pr) { var v = r.t[pr[0]]; if (v != null && !isNaN(v)) o[pr[0]] = fmtH(v); }); return o;
+  }
   /* ── أندرويد فقط: أذان كتنبيهات نظام مجدولة تعمل والتطبيق مغلق (لا أثر لها على بقية المنصات) ── */
   var NAT = (function () { var C = window.Capacitor; return (C && C.getPlatform && C.getPlatform() === 'android' && C.Plugins && C.Plugins.LocalNotifications) || null; })();
+  var PW = (function () { var C = window.Capacitor; try { return NAT && C.registerPlugin ? C.registerPlugin('AnwarPower') : null; } catch (e) { return null; } })();
   var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
+  function natLocal(c) {
+    var n = nowIn(c.tz).date.split('-'), items = [];
+    for (var i = 0; i < 62; i++) {
+      var dt = new Date(Date.UTC(+n[2], +n[1] - 1, +n[0] + i)), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), r = localDay(c, y, m, d);
+      AD_PRAYERS.forEach(function (pr) { var v = r.t[pr[0]]; if (v != null && !isNaN(v)) items.push({ at: Date.UTC(y, m - 1, d) + (v - r.off) * 36e5, k: pr[0] }); });
+    }
+    return items;
+  }
   async function natTimes(c) {
     var key = c.lat + ',' + c.lng, old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
     if (same && old.items[old.items.length - 1].at > now + 20 * 864e5) return old.items;
@@ -1391,7 +1441,7 @@ window.AHL_DATA = [
       }
       if (!items.length) throw new Error('empty');
       lsSet(CAL_KEY, { key: key, items: items }); return items;
-    } catch (e) { if (same) return old.items; throw e; }
+    } catch (e) { return natLocal(c); /* بلا إنترنت: حساب محلي لشهرين قادمين */ }
   }
   async function natSync(ask) {
     var perm = await NAT.checkPermissions();
@@ -1411,6 +1461,28 @@ window.AHL_DATA = [
     natReady = list.length > 0;
     var st = document.getElementById('ad-status'); if (st) st.textContent = nextText();
   }
+  function natPanel() {
+    var st = h('div', { class: 'qr-continue__s', text: 'جاري فحص إعدادات الخلفية…' }), row = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' });
+    async function refresh() {
+      try {
+        var p = await NAT.checkPermissions(), e = await NAT.checkExactNotificationSetting(), b = PW ? await PW.status() : null, t = [];
+        t.push((p.display === 'granted' ? '✓' : '✗') + ' الإشعارات'); t.push((e.exact_alarm === 'granted' ? '✓' : '✗') + ' المنبّهات الدقيقة'); if (b) t.push((b.ignoring ? '✓' : '✗') + ' استثناء من توفير البطارية');
+        st.textContent = t.join('  ·  ');
+      } catch (x) { st.textContent = 'تعذّر قراءة الإعدادات.'; }
+    }
+    function btn(text, fn) { row.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: text, onclick: function () { Promise.resolve().then(fn).catch(function () {}); setTimeout(refresh, 1500); } })); }
+    btn('السماح بالعمل في الخلفية', function () { return NAT.requestPermissions().then(function () { return PW && PW.request(); }); });
+    btn('تفعيل المنبّهات الدقيقة', function () { return NAT.changeExactNotificationSetting(); });
+    btn('تجربة تنبيه بعد 20 ثانية', function () {
+      return NAT.createChannel({ id: NAT_CH, name: 'الأذان', description: 'أذان الفجر والظهر والمغرب', importance: 5, visibility: 1, sound: 'adhan.mp3', vibration: true }).then(function () {
+        return NAT.schedule({ notifications: [{ id: 1, title: 'تجربة الأذان', body: 'تجربة تنبيه الأذان', channelId: NAT_CH, sound: 'adhan.mp3', schedule: { at: new Date(Date.now() + 20000), allowWhileIdle: true } }] });
+      });
+    });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+    refresh();
+    return h('div', { class: 'qr-note' }, [h('div', { class: 'qr-continue__s', text: 'ليعمل الأذان والجهاز في وضع السكون، يجب أن تظهر العلامات ✓ كلها:' }), st, row,
+      h('div', { class: 'qr-continue__s', text: 'للتأكد: اضغط «تجربة تنبيه» ثم اقفل الشاشة وانتظر 20 ثانية. وفي أجهزة شاومي وهواوي وأوبو وسامسونغ فعّل أيضاً «التشغيل التلقائي» وامنع تقييد البطارية للتطبيق من إعدادات الجهاز.' })]);
+  }
   function natSchedule(ask) { if (!NAT) return; natQueue = natQueue.then(function () { return natSync(ask); }).catch(function () {}); }
   function natBoot() {
     if (!NAT) return;
@@ -1420,6 +1492,11 @@ window.AHL_DATA = [
     });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) natSchedule(false); });
     natSchedule(AD.on);
+    /* مرة واحدة: اطلب استثناء التطبيق من توفير البطارية ليعمل الأذان في السكون */
+    natQueue.then(function () {
+      if (!PW || !AD.on || lsGet('anwar_batt_asked', false)) return;
+      return NAT.checkPermissions().then(function (p) { if (p.display !== 'granted') return; lsSet('anwar_batt_asked', true); return PW.status().then(function (b) { if (!b.ignoring) return PW.request(); }); });
+    }).catch(function () {});
   }
   var unlocked = false;
   function unlockAudio() {
@@ -1431,10 +1508,11 @@ window.AHL_DATA = [
     if (!AD.on) return;
     var c = lsGet(PT_CACHE, null); if (!c || !c.timings) return;
     var n = nowIn(c.tz);
-    if (c.date !== n.date) { if (Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); var pl0 = lsGet(PLACE_KEY, null); if (pl0) fetchPrayer(pl0).catch(function () {}); } return; }
+    if (c.date !== n.date) { if (Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); var pl0 = lsGet(PLACE_KEY, null); if (pl0) fetchPrayer(pl0).catch(function () {}); } }
+    var T = curTimings(c); if (!T) return;
     for (var i = 0; !natReady && i < AD_PRAYERS.length; i++) {
       var k = AD_PRAYERS[i][0]; if (!AD.p[k]) continue;
-      var v = hm(c.timings[k]); if (!v) continue; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]);
+      var v = hm(T[k]); if (!v) continue; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]);
       if (n.min >= tm && n.min <= tm + 2) {
         var key = n.date + ':' + k, pl = played(); if (pl.indexOf(key) !== -1) continue;
         pl.push(key); lsSet('anwar_adhan_played', pl.slice(-20)); adhanPlay('حان وقت أذان ' + AD_PRAYERS[i][1] + ' — ' + (c.label || '')); break;
@@ -1444,8 +1522,8 @@ window.AHL_DATA = [
   }
   function nextText() {
     var c = lsGet(PT_CACHE, null); if (!AD.on) return 'الأذان التلقائي متوقف.'; if (!c || !c.timings) return 'حدّد الموقع أولاً ليُحسب موعد الأذان.';
-    var n = nowIn(c.tz), best = null;
-    AD_PRAYERS.forEach(function (pr) { if (!AD.p[pr[0]]) return; var v = hm(c.timings[pr[0]]); if (!v) return; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]); if (tm > n.min && (!best || tm < best.tm)) best = { n: pr[1], t: v, tm: tm }; });
+    var n = nowIn(c.tz), best = null, T = curTimings(c) || c.timings;
+    AD_PRAYERS.forEach(function (pr) { if (!AD.p[pr[0]]) return; var v = hm(T[pr[0]]); if (!v) return; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]); if (tm > n.min && (!best || tm < best.tm)) best = { n: pr[1], t: v, tm: tm }; });
     if (!best) return 'لا أذان متبقٍ اليوم؛ يُحسب أذان الغد تلقائياً بعد منتصف الليل.';
     var diff = best.tm - n.min; return 'الأذان التالي: ' + best.n + ' عند ' + best.t + ' (بعد ' + Math.floor(diff / 60) + ' ساعة و' + (diff % 60) + ' دقيقة) — ' + (c.label || '');
   }
@@ -1472,6 +1550,7 @@ window.AHL_DATA = [
     card.appendChild(h('div', { class: 'qr-continue__s', text: 'الصلوات التي يُرفع لها الأذان:' })); card.appendChild(pr);
     var test = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تجربة الصوت', onclick: function () { unlockAudio(); adhanPlay('تجربة: ' + voice().name); } });
     card.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [test, h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إيقاف الصوت', onclick: stopAdhan })]));
+    if (NAT) card.appendChild(natPanel());
     card.appendChild(h('p', { class: 'qr-continue__s', text: NAT ? 'على أندرويد يُرفع الأذان كتنبيه من النظام بصوت أباذر الحلواجي حتى والتطبيق مغلق، ويتبع مستوى صوت الإشعارات. اسمح بالإشعارات، وافتح التطبيق مرة في الشهر على الأقل لتجديد المواعيد.' : 'يعمل الأذان والتطبيق مفتوح على الجهاز (في تبويب أو كتطبيق مثبّت). تمنع المتصفحات التشغيل التلقائي حتى تلمس الشاشة مرة واحدة بعد فتح التطبيق، وقد تُبطئ المتصفحات التبويبات المخفية. لا يعمل والتطبيق مغلق.' }));
     return card;
   }

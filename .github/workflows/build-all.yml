@@ -171,7 +171,12 @@ jobs:
           cp app/adhan/abathar-alhalwaji.mp3 android/app/src/main/res/raw/adhan.mp3
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n</manifest>#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>#' $M
           grep -q USE_EXACT_ALARM $M
+          # إضافة صغيرة تتيح استثناء التطبيق من توفير البطارية ليعمل الأذان في وضع السكون
+          J=android/app/src/main/java/com/anwar/alitra
+          test -f $J/MainActivity.java
+          cp scripts/android/MainActivity.java scripts/android/PowerPlugin.java $J/
           V=$(node -p "require('./package.json').version")
           CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
           G=android/app/build.gradle
@@ -191,6 +196,9 @@ jobs:
           grep -q POST_NOTIFICATIONS perms.txt
           $AAPT dump resources Anwar-Al-Itra.apk | grep -q 'raw/adhan'
           ! $AAPT dump badging Anwar-Al-Itra.apk | grep -q application-debuggable
+          grep -q REQUEST_IGNORE_BATTERY_OPTIMIZATIONS perms.txt
+          rm -rf dex && mkdir dex && unzip -q -o Anwar-Al-Itra.apk 'classes*.dex' -d dex
+          grep -qa 'com/anwar/alitra/PowerPlugin' dex/*.dex
           unzip -p Anwar-Al-Itra.apk assets/capacitor.plugins.json | tee /dev/stderr | grep -q LocalNotifications
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
