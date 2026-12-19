@@ -1471,6 +1471,7 @@ window.AHL_DATA = [
   }
   function natPanel() {
     var wrap = h('div', { class: 'qr-note' }), head = h('div', { class: 'qr-continue__s', text: '' }), rows = {};
+    var diag = h('div', { class: 'qr-continue__s', style: 'white-space:pre-line;direction:rtl' });
     wrap.appendChild(head);
     function row(id, title, hint, act) {
       var cb = h('input', { type: 'checkbox', 'aria-label': title });
@@ -1478,19 +1479,28 @@ window.AHL_DATA = [
       var lab = h('label', { class: 'ad-row' }, [h('span', { text: title }), cb]);
       wrap.appendChild(lab); wrap.appendChild(h('div', { class: 'qr-continue__s', text: hint })); rows[id] = cb;
     }
-    row('notif', 'السماح بالإشعارات (مطلوب)', 'بدونه لا يظهر الأذان ولا يُسمع. إن كان المربع فارغاً اضغطه وسيطلب النظام الإذن.', function () { return NAT.requestPermissions(); });
-    row('batt', 'السماح بالعمل في الخلفية (موصى به)', 'يمنع الجهاز من إيقاف التطبيق لتوفير البطارية. ضروري في شاومي وهواوي وأوبو وسامسونغ.', function () { return PW && PW.request(); });
+    row('notif', 'السماح بالإشعارات (مطلوب)', 'بدونه لا يظهر الأذان ولا يُسمع. اضغط المربع لتفعيله، وإن كان مفعّلاً فالضغط يفتح إعدادات الجهاز لتغييره (لا يستطيع التطبيق سحب الإذن بنفسه).', function () { return NAT.checkPermissions().then(function (p) { return p.display === 'granted' ? PW.openNotifSettings() : NAT.requestPermissions().then(function (q) { if (q.display !== 'granted') return PW.openNotifSettings(); }); }); });
+    row('batt', 'السماح بالعمل في الخلفية (موصى به)', 'يمنع الجهاز من إيقاف التطبيق لتوفير البطارية، وضروري في شاومي وهواوي وأوبو وسامسونغ. الضغط على المفعّل يفتح إعدادات الجهاز لتغييره.', function () { return PW.status().then(function (b) { return b.ignoring ? PW.openBatterySettings() : PW.request(); }); });
     async function refresh() {
       try {
-        var p = await NAT.checkPermissions(), b = PW ? await PW.status() : { ignoring: true };
+        var p = await NAT.checkPermissions(), b = PW ? await PW.info() : { ignoring: true };
         rows.notif.checked = p.display === 'granted'; rows.batt.checked = !!b.ignoring;
+        if (PW) {
+          var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
+          d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + ' (المجدول: ' + b.count + ')');
+          d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
+          d.push('آخر تنبيه وصل: ' + f(b.lastFire)); if (b.lastError) d.push('خطأ: ' + b.lastError);
+          diag.textContent = d.join('\n');
+        }
         head.textContent = p.display !== 'granted' ? '✗ الأذان لن يعمل: فعّل الإشعارات.' : (b.ignoring ? '✓ الأذان جاهز للعمل في وضع السكون.' : '✓ الأذان يعمل. وللثبات في السكون فعّل «السماح بالعمل في الخلفية».');
       } catch (x) { head.textContent = 'تعذّر قراءة الإعدادات.'; }
     }
     wrap.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--gold', text: 'تجربة: تنبيه بعد 20 ثانية', onclick: function () {
-      NAT.requestPermissions().then(function () { return PW ? PW.test({ seconds: 20 }) : null; }).catch(function () {});
-      head.textContent = 'اقفل الشاشة الآن؛ سيرنّ التنبيه بعد 20 ثانية.';
+      if (!PW) { head.textContent = 'ميزة التجربة غير متوفرة في هذه النسخة.'; return; }
+      PW.test({ seconds: 20 }).then(function () { head.textContent = 'ضُبط المنبّه. اقفل الشاشة الآن؛ يرنّ بعد 20 ثانية. وبعدها افتح التطبيق وانظر سطر «آخر تنبيه وصل» أدناه.'; refresh(); })
+        .catch(function (e) { head.textContent = 'تعذّر ضبط المنبّه: ' + (e && e.message || e); });
     } }));
+    wrap.appendChild(diag);
     wrap.appendChild(h('div', { class: 'qr-continue__s', text: 'يظهر رمز منبّه في شريط الحالة عند وجود أذان قادم، وهذا طبيعي: الأذان يعمل كمنبّه نظام ليصدح في وقته.' }));
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
     refresh();

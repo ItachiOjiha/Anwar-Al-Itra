@@ -1,6 +1,10 @@
 package com.anwar.alitra;
 
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
+import android.os.Build;
+import org.json.JSONArray;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.PowerManager;
@@ -39,6 +43,55 @@ public class PowerPlugin extends Plugin {
                 getContext().startActivity(j);
             } catch (Exception ignored) { }
         }
+        call.resolve();
+    }
+
+    /** تشخيص كامل لحال الأذان على هذا الجهاز. */
+    @PluginMethod
+    public void info(PluginCall call) {
+        Context c = getContext();
+        JSObject r = new JSObject();
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        r.put("ignoring", pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName()));
+        r.put("notifEnabled", nm != null && nm.areNotificationsEnabled());
+        int imp = -1;
+        if (Build.VERSION.SDK_INT >= 26 && nm != null) {
+            NotificationChannel ch = nm.getNotificationChannel(AdhanAlarm.CH);
+            if (ch != null) imp = ch.getImportance();
+        }
+        r.put("channelImportance", imp);
+        r.put("lastFire", AdhanAlarm.prefs(c).getLong("lastFire", 0));
+        r.put("lastError", AdhanAlarm.prefs(c).getString("lastError", ""));
+        r.put("device", Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.SDK_INT);
+        long next = 0; int count = 0;
+        try {
+            JSONArray arr = new JSONArray(AdhanAlarm.prefs(c).getString(AdhanAlarm.KEY, "[]"));
+            count = arr.length();
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < arr.length() && next == 0; i++) { long at = arr.getJSONObject(i).optLong("at", 0); if (at > now) next = at; }
+        } catch (Exception ignored) { }
+        r.put("next", next); r.put("count", count);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openNotifSettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) { }
         call.resolve();
     }
 
