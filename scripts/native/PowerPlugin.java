@@ -63,6 +63,7 @@ public class PowerPlugin extends Plugin {
         r.put("channelImportance", imp);
         r.put("lastFire", AdhanAlarm.prefs(c).getLong("lastFire", 0));
         r.put("lastDue", AdhanAlarm.prefs(c).getLong("lastDue", 0));
+        r.put("testAt", AdhanAlarm.prefs(c).getLong("testAt", 0));
         r.put("lastError", AdhanAlarm.prefs(c).getString("lastError", ""));
         r.put("device", Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.SDK_INT);
         long next = 0; int count = 0;
@@ -110,10 +111,27 @@ public class PowerPlugin extends Plugin {
     /** تنبيه تجريبي بعد عدد من الثواني، بنفس آلية الأذان الحقيقي. */
     @PluginMethod
     public void test(PluginCall call) {
-        int sec = call.getInt("seconds", 20);
+        int sec = Math.max(5, Math.min(20, call.getInt("seconds", 20)));
         long at = System.currentTimeMillis() + sec * 1000L;
         AdhanAlarm.setClock(getContext(), at, AdhanAlarm.firePi(getContext(), at, "تجربة الأذان", "إن سمعت هذا الصوت فالأذان سيعمل في وقته", true));
         AdhanAlarm.setBackup(getContext(), at, at, "تجربة الأذان", "إن سمعت هذا الصوت فالأذان سيعمل في وقته", true);
+        AdhanAlarm.prefs(getContext()).edit().putLong("testAt", at).apply();
+        JSObject r = new JSObject();
+        r.put("at", at);
+        call.resolve(r);
+    }
+
+    /** إلغاء التجربة الجارية (إن ضُغط الزر بالخطأ). */
+    @PluginMethod
+    public void cancelTest(PluginCall call) {
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getContext().getSystemService(android.content.Context.ALARM_SERVICE);
+            if (am != null) {
+                am.cancel(AdhanAlarm.firePi(getContext(), 0, "", "", true));
+                am.cancel(AdhanAlarm.firePi(getContext(), 0, "", "", true, true));
+            }
+        } catch (Throwable ignored) { }
+        AdhanAlarm.prefs(getContext()).edit().remove("testAt").apply();
         call.resolve();
     }
 }
