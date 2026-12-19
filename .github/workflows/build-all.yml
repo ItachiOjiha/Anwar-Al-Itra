@@ -176,7 +176,7 @@ jobs:
           # إضافة صغيرة تتيح استثناء التطبيق من توفير البطارية ليعمل الأذان في وضع السكون
           J=android/app/src/main/java/com/anwar/alitra
           test -f $J/MainActivity.java
-          cp scripts/android/MainActivity.java scripts/android/PowerPlugin.java $J/
+          cp scripts/native/MainActivity.java scripts/native/PowerPlugin.java $J/
           V=$(node -p "require('./package.json').version")
           CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
           G=android/app/build.gradle
