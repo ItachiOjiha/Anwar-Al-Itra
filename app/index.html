@@ -1320,7 +1320,7 @@ window.AHL_DATA = [
     var m = d.meta || {};
     var res = { date: date, timings: t, lat: place.lat != null ? place.lat : m.latitude, lng: place.lng != null ? place.lng : m.longitude, tz: m.timezone, label: place.label || place.address || 'موقعك', method: (m.method && m.method.name) || '' };
     var q = null; if (res.lat != null && res.lng != null) { try { var qd = await alApi('/qibla/' + res.lat + '/' + res.lng); q = qd && qd.direction; } catch (e) {} }
-    res.date = nowIn(res.tz).date; res.qibla = q; lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); natSchedule(false); return res;
+    res.date = nowIn(res.tz).date; res.qibla = q; lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); natSchedule(false); yearDownload(res).catch(function () {}); return res;
   }
 
   /* ── الأذان التلقائي على المواقيت الجعفرية ── */
@@ -1414,8 +1414,38 @@ window.AHL_DATA = [
   }
   function curTimings(c) {
     var n = nowIn(c.tz); if (c.date === n.date) return c.timings; if (c.lat == null || c.lng == null) return null;
-    var p = n.date.split('-'), r = localDay(c, +p[2], +p[1], +p[0]), o = {};
+    var p = n.date.split('-'), Yt = yearGet(c), e = Yt && Yt.days[ymd(+p[2], +p[1], +p[0])];
+    if (e) return { Fajr: e[0], Dhuhr: e[1], Maghrib: e[2] };
+    var r = localDay(c, +p[2], +p[1], +p[0]), o = {};
     AD_PRAYERS.forEach(function (pr) { var v = r.t[pr[0]]; if (v != null && !isNaN(v)) o[pr[0]] = fmtH(v); }); return o;
+  }
+
+  /* ── حفظ مواقيت 12 شهراً على الجهاز (من AlAdhan) ليعمل الأذان بلا إنترنت؛ والحساب المحلي احتياط لما بعدها ── */
+  var YEAR_KEY = 'anwar_pt_year', yearBusy = false;
+  function ymd(y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); }
+  function yearGet(c) { var Y = lsGet(YEAR_KEY, null); return (c && Y && Y.days && Y.key === c.lat + ',' + c.lng) ? Y : null; }
+  function yearText() {
+    var c = lsGet(PT_CACHE, null), Y = yearGet(c);
+    if (yearBusy) return 'جاري حفظ مواقيت السنة للعمل بلا إنترنت…';
+    return Y ? '✓ حُفظت مواقيت ' + Object.keys(Y.days).length + ' يوماً (حتى ' + Y.last + ') لـ ' + (c.label || 'مدينتك') + '، فيعمل الأذان بلا إنترنت.' : 'لم تُحفظ مواقيت للعمل بلا إنترنت بعد؛ تُحفظ تلقائياً عند اختيار المدينة مع وجود الإنترنت.';
+  }
+  function yearUi() { var e = document.getElementById('ad-year'); if (e) e.textContent = yearText(); }
+  async function yearDownload(c, force) {
+    if (!c || c.lat == null || c.lng == null || yearBusy) return;
+    var Y = yearGet(c), now = new Date(), need = new Date(now.getTime() + 90 * 864e5);
+    if (!force && Y && Y.last >= ymd(need.getFullYear(), need.getMonth() + 1, need.getDate())) return;
+    yearBusy = true; yearUi();
+    var days = {}, got = 0;
+    try {
+      for (var m = 0; m < 12; m++) {
+        var x = new Date(now.getFullYear(), now.getMonth() + m, 1);
+        var arr = await withTimeout(alApi('/calendar/' + x.getFullYear() + '/' + (x.getMonth() + 1) + '?latitude=' + encodeURIComponent(c.lat) + '&longitude=' + encodeURIComponent(c.lng) + '&method=0'), 15000);
+        arr.forEach(function (day) { var g = String(day.date.gregorian.date).split('-'); days[ymd(+g[2], +g[1], +g[0])] = [hm(day.timings.Fajr), hm(day.timings.Dhuhr), hm(day.timings.Maghrib)]; });
+        got++; var e = document.getElementById('ad-year'); if (e) e.textContent = 'جاري حفظ مواقيت السنة… ' + got + ' / 12';
+      }
+    } catch (e) { /* نحفظ ما اكتمل */ }
+    if (got) { var ks = Object.keys(days).sort(); lsSet(YEAR_KEY, { key: c.lat + ',' + c.lng, tz: c.tz, days: days, last: ks[ks.length - 1] }); }
+    yearBusy = false; yearUi(); natSchedule(false);
   }
   /* ── أندرويد فقط: أذان كتنبيهات نظام مجدولة تعمل والتطبيق مغلق (لا أثر لها على بقية المنصات) ── */
   var NAT = (function () { var C = window.Capacitor; return (C && C.getPlatform && C.getPlatform() === 'android' && C.Plugins && C.Plugins.LocalNotifications) || null; })();
@@ -1423,10 +1453,13 @@ window.AHL_DATA = [
   var PW = (function () { var C = window.Capacitor; if (!NAT) return null; try { if (C.Plugins && C.Plugins.AnwarPower) return C.Plugins.AnwarPower; } catch (e) {} try { return C.registerPlugin ? C.registerPlugin('AnwarPower') : null; } catch (e) { return null; } })();
   var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
   function natLocal(c) {
-    var n = nowIn(c.tz).date.split('-'), items = [];
+    var n = nowIn(c.tz).date.split('-'), items = [], Yt = yearGet(c);
     for (var i = 0; i < 62; i++) {
-      var dt = new Date(Date.UTC(+n[2], +n[1] - 1, +n[0] + i)), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), r = localDay(c, y, m, d);
-      AD_PRAYERS.forEach(function (pr) { var v = r.t[pr[0]]; if (v != null && !isNaN(v)) items.push({ at: Date.UTC(y, m - 1, d) + (v - r.off) * 36e5, k: pr[0] }); });
+      var dt = new Date(Date.UTC(+n[2], +n[1] - 1, +n[0] + i)), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), r = localDay(c, y, m, d), e = Yt && Yt.days[ymd(y, m, d)];
+      AD_PRAYERS.forEach(function (pr, idx) {
+        var v = r.t[pr[0]]; if (e && e[idx]) { var q = e[idx].split(':'); v = (+q[0]) + (+q[1]) / 60; }
+        if (v != null && !isNaN(v)) items.push({ at: Date.UTC(y, m - 1, d) + (v - r.off) * 36e5, k: pr[0] });
+      });
     }
     return items;
   }
@@ -1434,7 +1467,7 @@ window.AHL_DATA = [
   async function natTimes(c) {
     var key = c.lat + ',' + c.lng, old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
     if (same && old.items[old.items.length - 1].at > now + 20 * 864e5) return old.items;
-    if (navigator.onLine === false) return natLocal(c);
+    if (yearGet(c) || navigator.onLine === false) return natLocal(c);
     try {
       var d = new Date(), items = [];
       for (var m = 0; m < 2; m++) {
@@ -1562,6 +1595,8 @@ window.AHL_DATA = [
     cb.addEventListener('change', function () { AD.on = cb.checked; adSave(); natSchedule(AD.on); unlockAudio(); if (AD.on) askNotify(); if (AD.on) precacheVoice(); document.getElementById('ad-status').textContent = nextText(); });
     tg.appendChild(cb); card.appendChild(tg);
     card.appendChild(h('div', { id: 'ad-status', class: 'qr-continue__s', text: nextText() }));
+    card.appendChild(h('div', { id: 'ad-year', class: 'qr-continue__s', text: yearText() }));
+    card.appendChild(h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'حفظ مواقيت السنة الآن (للعمل بلا إنترنت)', onclick: function () { var c0 = lsGet(PT_CACHE, null); if (c0) yearDownload(c0, true).catch(function () {}); } }));
     var sel = h('select', { 'aria-label': 'صوت الأذان' });
     VOICES.forEach(function (v) { var o = h('option', { value: v.id, text: v.name }); if (v.id === AD.voice) o.selected = true; sel.appendChild(o); });
     sel.addEventListener('change', function () { AD.voice = sel.value; adSave(); stopAdhan(); precacheVoice(); });
@@ -1588,6 +1623,7 @@ window.AHL_DATA = [
     if (AD.on && (!c || !c.timings || c.date !== nowIn(c.tz).date)) { lastRefresh = Date.now(); var sp = lsGet(PLACE_KEY, null); if (sp) fetchPrayer(sp).catch(function () {}); else autoPlace().then(function (p) { if (p) return fetchPrayer(p); }).catch(function () {}); }
     if (AD.on) { precacheVoice(); askNotify(); }
     setTimeout(adhanTick, 2000);
+    setTimeout(function () { var c1 = lsGet(PT_CACHE, null); if (AD.on && c1 && navigator.onLine !== false) yearDownload(c1).catch(function () {}); }, 6000);
     natBoot();
   }
   var compassOn = false;
