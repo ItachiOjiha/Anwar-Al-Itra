@@ -9,6 +9,13 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.hardware.GeomagneticField;
+import android.view.Surface;
+import android.view.WindowManager;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -134,4 +141,75 @@ public class PowerPlugin extends Plugin {
         AdhanAlarm.prefs(getContext()).edit().remove("testAt").apply();
         call.resolve();
     }
+
+    /* ── البوصلة من مستشعر النظام (متجه الدوران المدمج) بدل أحداث المتصفح غير المنضبطة ── */
+    private SensorManager sm;
+    private SensorEventListener sl;
+    private volatile double compH = -1;
+    private volatile int compAcc = 0;
+    private float decl = 0f;
+
+    @PluginMethod
+    public void compassStart(PluginCall call) {
+        try {
+            if (call.hasOption("lat") && call.hasOption("lng")) {
+                decl = new GeomagneticField(call.getDouble("lat").floatValue(), call.getDouble("lng").floatValue(), 0f, System.currentTimeMillis()).getDeclination();
+            }
+            startCompass();
+            JSObject r = new JSObject();
+            r.put("ok", sl != null);
+            r.put("decl", decl);
+            call.resolve(r);
+        } catch (Throwable t) { call.reject(String.valueOf(t)); }
+    }
+
+    private void startCompass() {
+        if (sl != null) return;
+        sm = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
+        if (sm == null) return;
+        Sensor rv = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (rv == null) return;
+        final float[] R = new float[9];
+        sl = new SensorEventListener() {
+            public void onAccuracyChanged(Sensor s, int a) { compAcc = a; }
+            public void onSensorChanged(SensorEvent e) {
+                SensorManager.getRotationMatrixFromVector(R, e.values);
+                int rot = Surface.ROTATION_0;
+                try { rot = ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRotation(); } catch (Throwable ignored) { }
+                double th = rot * Math.PI / 2, ux = Math.sin(th), uy = Math.cos(th);
+                /* اتجاه وجهك: أعلى الشاشة إن كان الجهاز أفقياً، وظهر الجهاز إن كان قائماً */
+                double upE = R[0] * ux + R[1] * uy, upN = R[3] * ux + R[4] * uy;
+                double bkE = -R[2], bkN = -R[5];
+                boolean useUp = upE * upE + upN * upN >= bkE * bkE + bkN * bkN;
+                double fe = useUp ? upE : bkE, fn = useUp ? upN : bkN;
+                double h = Math.toDegrees(Math.atan2(fe, fn)) + decl;
+                compH = ((h % 360) + 360) % 360;
+            }
+        };
+        sm.registerListener(sl, rv, SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    @PluginMethod
+    public void compassHeading(PluginCall call) {
+        startCompass();
+        JSObject r = new JSObject();
+        r.put("ok", sl != null);
+        r.put("h", compH);
+        r.put("acc", compAcc);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void compassStop(PluginCall call) {
+        stopCompass();
+        call.resolve();
+    }
+
+    private void stopCompass() {
+        try { if (sm != null && sl != null) sm.unregisterListener(sl); } catch (Throwable ignored) { }
+        sl = null; compH = -1;
+    }
+
+    @Override
+    protected void handleOnPause() { stopCompass(); }
 }

@@ -1732,7 +1732,7 @@ window.AHL_DATA = [
       if (res.qibla != null) {
         var arrow = h('div', { class: 'pt-arrow', id: 'pt-arrow' }); arrow.innerHTML = icon('compass');
         var deg = Math.round(res.qibla * 10) / 10;
-        var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0, cbtn = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تفعيل البوصلة', onclick: function () { enableCompass(res.qibla, arrow, cbtn); } });
+        var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0, cbtn = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تفعيل البوصلة', onclick: function () { enableCompass(res.qibla, arrow, cbtn, res.lat, res.lng); } });
         if (!touch) { cbtn.style.display = 'none'; arrow.style.display = 'none'; }
         out.appendChild(h('div', { class: 'qr-card pt-qibla' }, [h('div', { class: 'qr-continue__k', text: 'اتجاه القبلة' }), h('div', { class: 'qr-continue__v', text: 'القبلة: ' + deg + '° من الشمال الحقيقي (باتجاه عقارب الساعة)' }), arrow, cbtn,
           h('p', { class: 'qr-continue__s', text: touch ? 'فعّل البوصلة على جهاز فيه مستشعر اتجاه، وانتبه إلى أن الأجهزة المعدنية القريبة تؤثر على الدقة.' : 'الزاوية مقيسة من الشمال الحقيقي باتجاه عقارب الساعة. الحواسيب المكتبية والمحمولة لا تملك بوصلة، فاستعمل بوصلة هاتفك أو حدّد الاتجاه بهذه الزاوية.' })]));
@@ -1740,7 +1740,7 @@ window.AHL_DATA = [
       }
       out.appendChild(h('div', { class: 'qr-note', text: 'طريقة الحساب: ' + (res.method || 'الشيعة الاثنا عشرية، معهد ليفا، قم') + '. تختلف الأوقات بين المراجع بدقائق، فالمرجع في الاحتياط هو مرجع التقليد.' }));
     }
-    function enableCompass(q, arrow, btn) {
+    function enableCompass(q, arrow, btn, clat, clng) {
       var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, cur = 0, curSet = false, raf = 0, absSeen = false, lastAbs = 0, got = false, lastAcc = -1, calUntil = 0, onT = 0;
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite', text: '' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)' });
@@ -1786,13 +1786,29 @@ window.AHL_DATA = [
         info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
         clearTimeout(onT); onT = setTimeout(function () { calUntil = 0; info.textContent = 'تمت المعايرة. ضع الجهاز أفقياً وانتظر ثانيتين حتى يثبت السهم.'; }, 8000);
       });
+      function startNative() {
+        compassOn = true; btn.textContent = 'البوصلة مفعّلة'; var bad = 0, timer = 0;
+        PW.compassStart(clat != null && clng != null ? { lat: +clat, lng: +clng } : {}).then(function (r) {
+          if (!r || !r.ok) { btn.textContent = 'لا يوجد مستشعر اتجاه في هذا الجهاز'; arrow.style.display = 'none'; cal.style.display = 'none'; return; }
+          timer = setInterval(function () {
+            if (!arrow.isConnected) { clearInterval(timer); try { PW.compassStop(); } catch (x) {} return; }
+            PW.compassHeading().then(function (d) {
+              if (!d || d.h < 0) return; lastAcc = d.acc <= 1 ? 40 : 0; got = true;
+              var k = Date.now() < calUntil ? 0.5 : 0.15;
+              if (!have) { sx = Math.sin(d.h * D2R); sy = Math.cos(d.h * D2R); have = true; } else { sx += (Math.sin(d.h * D2R) - sx) * k; sy += (Math.cos(d.h * D2R) - sy) * k; }
+              if (!raf) raf = requestAnimationFrame(draw);
+            }).catch(function () { if (++bad > 20) clearInterval(timer); });
+          }, 80);
+        }).catch(function () { btn.textContent = 'تعذّر تشغيل المستشعر'; });
+      }
       function start() {
+        if (PW && PW.compassStart) { startNative(); return; }
         compassOn = true; btn.textContent = 'البوصلة مفعّلة';
         window.addEventListener('deviceorientationabsolute', onEv, true); window.addEventListener('deviceorientation', onEv, true);
         setTimeout(function () { if (!got) { btn.textContent = 'لا يوجد مستشعر اتجاه في هذا الجهاز'; arrow.style.display = 'none'; cal.style.display = 'none'; window.removeEventListener('deviceorientationabsolute', onEv, true); window.removeEventListener('deviceorientation', onEv, true); } }, 3000);
       }
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') start(); else btn.textContent = 'لم يُمنح الإذن'; }).catch(function () { btn.textContent = 'تعذّر التفعيل'; }); }
-      else if ('ondeviceorientation' in window) start(); else btn.textContent = 'الجهاز لا يدعم البوصلة';
+      else if ((PW && PW.compassStart) || 'ondeviceorientation' in window) start(); else btn.textContent = 'الجهاز لا يدعم البوصلة';
     }
     var saved = lsGet(PLACE_KEY, null);
     if (saved) { if (saved.address) inp.value = saved.address; load(saved); }
