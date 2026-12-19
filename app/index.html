@@ -1753,7 +1753,8 @@ window.AHL_DATA = [
     }
     function enableCompass(q, arrow, btn, clat, clng) {
       var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, cur = 0, curSet = false, raf = 0, absSeen = false, lastAbs = 0, got = false, lastAcc = -1, calUntil = 0, onT = 0;
-      var dial = arrow.querySelector('.qd-d') || arrow;
+      var dial = arrow.querySelector('.qd-d') || arrow, dbg = { n: null, a: null, b: null, d: 0 };
+      window.addEventListener('deviceorientationabsolute', function (e) { if (e.alpha != null) dbg.b = norm(360 - e.alpha); }, true);
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite', text: '' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)' });
       if (btn.parentNode) { btn.parentNode.insertBefore(cal, btn.nextSibling); btn.parentNode.insertBefore(info, cal.nextSibling); }
@@ -1790,7 +1791,7 @@ window.AHL_DATA = [
         dial.style.transform = 'rotate(' + (-cur) + 'deg)'; /* الشمال يبقى شمالاً، وعلامة القبلة تثبت على اتجاهها الحقيقي */
         var off = Math.abs(diff(q, cur));
         if (Date.now() < calUntil) info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
-        else info.textContent = '[بوصلة ٣ · ' + (PW && PW.compassStart ? 'مستشعر النظام' : 'المتصفح') + '] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى تصل علامة الكعبة الخضراء إلى المثلث الأخضر في الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
+        else info.textContent = '[بوصلة ٣ · ' + (PW && PW.compassStart ? 'مستشعر النظام' : 'المتصفح') + '] [نظام ' + (dbg.n == null ? '—' : Math.round(dbg.n)) + '° دقة ' + (dbg.a == null ? '—' : dbg.a) + ' | متصفح ' + (dbg.b == null ? '—' : Math.round(dbg.b)) + '°] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى تصل علامة الكعبة الخضراء إلى المثلث الأخضر في الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
@@ -1805,7 +1806,7 @@ window.AHL_DATA = [
           timer = setInterval(function () {
             if (!arrow.isConnected) { clearInterval(timer); try { PW.compassStop(); } catch (x) {} return; }
             PW.compassHeading().then(function (d) {
-              if (!d || d.h < 0) return; lastAcc = d.acc <= 1 ? 40 : 0; got = true;
+              if (!d || d.h < 0) return; dbg.n = d.h; dbg.a = d.acc; lastAcc = d.acc <= 1 ? 40 : 0; got = true;
               var k = Date.now() < calUntil ? 0.5 : 0.15;
               if (!have) { sx = Math.sin(d.h * D2R); sy = Math.cos(d.h * D2R); have = true; } else { sx += (Math.sin(d.h * D2R) - sx) * k; sy += (Math.cos(d.h * D2R) - sy) * k; }
               if (!raf) raf = requestAnimationFrame(draw);
