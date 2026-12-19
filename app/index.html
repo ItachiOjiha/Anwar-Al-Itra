@@ -1790,7 +1790,7 @@ window.AHL_DATA = [
         dial.style.transform = 'rotate(' + (-cur) + 'deg)'; /* الشمال يبقى شمالاً، وعلامة القبلة تثبت على اتجاهها الحقيقي */
         var off = Math.abs(diff(q, cur));
         if (Date.now() < calUntil) info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
-        else info.textContent = 'اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى تصل علامة الكعبة الخضراء إلى المثلث الأخضر في الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
+        else info.textContent = '[بوصلة ٣ · ' + (PW && PW.compassStart ? 'مستشعر النظام' : 'المتصفح') + '] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى تصل علامة الكعبة الخضراء إلى المثلث الأخضر في الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
