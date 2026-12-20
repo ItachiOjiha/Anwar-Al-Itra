@@ -1746,10 +1746,10 @@ window.AHL_DATA = [
     /* البوصلة: الصيغة الأصلية (360 - alpha) كما كانت تعمل، مع إصلاح التذبذب فقط:
        مصدر واحد للقراءة، ترشيح دائري (جيب/جيب تمام)، وتدوير بأقصر مسار دون لفّة عند 0/360، وتشخيص صريح للفشل. */
     function enableCompass(q, arrow, btn) {
-      var mode = lsGet('anwar_cmode', 'flat'), flip = lsGet('anwar_cflip', false) === true, lastE = null, D2R = Math.PI / 180, sx = 0, sy = 0, have = false, unw = null, got = false, nulls = 0, lastAbs = 0, src = '', evs = 0, hdNow = null, calUntil = 0, tm = 0, pollT = 0;
+      var mode = lsGet('anwar_cmode', 'back'), flip = lsGet('anwar_cflip', false) === true, lastE = null, D2R = Math.PI / 180, sx = 0, sy = 0, have = false, unw = null, got = false, nulls = 0, lastAbs = 0, src = '', evs = 0, hdNow = null, calUntil = 0, tm = 0, pollT = 0;
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)', onclick: function () { have = false; unw = null; calUntil = Date.now() + 8000; say('عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.'); } });
-      var MODES = [['flat', 'مسطّح على كفّك (الأصلي): أعلى الشاشة هو الأمام'], ['back', 'قائم أمامك: ظهر الجهاز هو الأمام'], ['edge', 'الحافة الطويلة للأمام (الشاشة تواجه الجانب)']];
+      var MODES = [['flat', 'مسطّح على كفّك (الأصلي): أعلى الشاشة هو الأمام'], ['back', 'الشاشة أمام وجهك (أفقي أو عمودي): الأمام هو خلف الجهاز، ويتحول تلقائياً إن وضعته مسطّحاً'], ['edge', 'الحافة الطويلة للأمام (الشاشة تواجه الجانب)']];
       var sel = h('select', { 'aria-label': 'وضعية إمساك الجهاز' });
       MODES.forEach(function (m) { var o = h('option', { value: m[0], text: m[1] }); if (m[0] === mode) o.selected = true; sel.appendChild(o); });
       var fl = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: flip ? 'الأمام: الطرف الآخر من الحافة' : 'الأمام: طرف الحافة الأول', onclick: function () { flip = !flip; lsSet('anwar_cflip', flip); fl.textContent = flip ? 'الأمام: الطرف الآخر من الحافة' : 'الأمام: طرف الحافة الأول'; have = false; unw = null; if (lastE) h2(lastE); } });
@@ -1770,6 +1770,10 @@ window.AHL_DATA = [
         var cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
         var x1 = vx * cG + vz * sG, z1 = -vx * sG + vz * cG, y2 = vy * cB - z1 * sB;
         var E = x1 * cA - y2 * sA, N = x1 * sA + y2 * cA;
+        if (mode === 'back' && E * E + N * N < 0.25) { /* الجهاز شبه مسطّح: ظهره يشير للأرض، فنستعمل أعلى الشاشة الفعلي */
+          var ux = Math.sin(th), uy = Math.cos(th), x2 = ux * cG, z2 = -ux * sG, y3 = uy * cB - z2 * sB;
+          E = x2 * cA - y3 * sA; N = x2 * sA + y3 * cA;
+        }
         if (E * E + N * N < 0.04) return null; /* المحور شبه رأسي: لا اتجاه أفقي معرَّف */
         return Math.atan2(E, N) / D2R;
       }
