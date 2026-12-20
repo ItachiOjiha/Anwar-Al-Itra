@@ -200,7 +200,7 @@ body[data-qr-open] nav.fixed button:not([data-qr]) { background: transparent !im
 .pt-row b { font-size: 18px; color: var(--qr-gold); font-variant-numeric: tabular-nums; }
 .pt-row.is-next { border-color: var(--qr-gold); background: rgba(245,158,11,.12); }
 .pt-qibla { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.pt-arrow { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--qr-gold-line); color: var(--qr-gold); transition: transform .25s; }
+.pt-arrow { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--qr-gold-line); color: var(--qr-gold); transition: transform 0s; }
 .pt-arrow svg { width: 70px; height: 70px; }
 
 /* الأذان التلقائي */
@@ -1734,12 +1734,12 @@ window.AHL_DATA = [
       PT_ROWS.forEach(function (rw) { var v = hm(res.timings[rw[0]]); if (!v) return; tbl.appendChild(h('div', { class: 'pt-row' + (rw[0] === nextKey ? ' is-next' : '') }, [h('span', { text: rw[1] }), h('b', { text: v, dir: 'ltr' })])); });
       out.appendChild(tbl);
       if (res.qibla != null) {
-        var arrow = qiblaDial(res.qibla);
+        var arrow = h('div', { class: 'pt-arrow', id: 'pt-arrow' }); arrow.innerHTML = icon('compass'); arrow.style.transform = 'rotate(' + res.qibla + 'deg)';
         var deg = Math.round(res.qibla * 10) / 10;
         var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0, cbtn = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'تفعيل البوصلة', onclick: function () { enableCompass(res.qibla, arrow, cbtn, res.lat, res.lng); } });
         if (!touch) { cbtn.style.display = 'none'; arrow.style.display = 'none'; }
         out.appendChild(h('div', { class: 'qr-card pt-qibla' }, [h('div', { class: 'qr-continue__k', text: 'اتجاه القبلة' }), h('div', { class: 'qr-continue__v', text: 'القبلة: ' + deg + '° من الشمال الحقيقي (باتجاه عقارب الساعة)' }), arrow, cbtn,
-          h('p', { class: 'qr-continue__s', text: touch ? 'فعّل البوصلة على جهاز فيه مستشعر اتجاه (يبقى السهم الأخضر مشيراً إلى القبلة مهما أدرت الجهاز، ويشير إلى الأعلى حين تواجهها)، وانتبه إلى أن الأجهزة المعدنية القريبة تؤثر على الدقة.' : 'الزاوية مقيسة من الشمال الحقيقي باتجاه عقارب الساعة. الحواسيب المكتبية والمحمولة لا تملك بوصلة، فاستعمل بوصلة هاتفك أو حدّد الاتجاه بهذه الزاوية.' })]));
+          h('p', { class: 'qr-continue__s', text: touch ? 'فعّل البوصلة على جهاز فيه مستشعر اتجاه ، وانتبه إلى أن الأجهزة المعدنية القريبة تؤثر على الدقة.' : 'الزاوية مقيسة من الشمال الحقيقي باتجاه عقارب الساعة. الحواسيب المكتبية والمحمولة لا تملك بوصلة، فاستعمل بوصلة هاتفك أو حدّد الاتجاه بهذه الزاوية.' })]));
       }
       out.appendChild(h('div', { class: 'qr-note', text: 'طريقة الحساب: ' + (res.method || 'الشيعة الاثنا عشرية، معهد ليفا، قم') + '. تختلف الأوقات بين المراجع بدقائق، فالمرجع في الاحتياط هو مرجع التقليد.' }));
     }
@@ -1785,7 +1785,7 @@ window.AHL_DATA = [
         dial.style.transform = 'rotate(' + (q - cur) + 'deg)'; /* السهم يثبت على اتجاه القبلة الحقيقي */
         var off = Math.abs(diff(q, cur));
         if (Date.now() < calUntil) info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
-        else info.textContent = '[بوصلة ٣ · ' + (dbg.n != null ? 'مستشعر النظام' : 'المتصفح') + '] [نظام ' + (dbg.n == null ? '—' : Math.round(dbg.n)) + '° دقة ' + (dbg.a == null ? '—' : dbg.a) + ' | متصفح ' + (dbg.b == null ? '—' : Math.round(dbg.b)) + '°] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى يشير السهم الأخضر إلى الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
+        else info.textContent = '[بوصلة ٣ · ' + (dbg.n != null ? 'مستشعر النظام' : 'المتصفح') + '] [نظام ' + (dbg.n == null ? '—' : Math.round(dbg.n)) + '° دقة ' + (dbg.a == null ? '—' : dbg.a) + ' | متصفح ' + (dbg.b == null ? '—' : Math.round(dbg.b)) + '°] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر الجهاز حتى يتجه السهم إلى الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
