@@ -1746,13 +1746,33 @@ window.AHL_DATA = [
     /* البوصلة: الصيغة الأصلية (360 - alpha) كما كانت تعمل، مع إصلاح التذبذب فقط:
        مصدر واحد للقراءة، ترشيح دائري (جيب/جيب تمام)، وتدوير بأقصر مسار دون لفّة عند 0/360، وتشخيص صريح للفشل. */
     function enableCompass(q, arrow, btn) {
-      var D2R = Math.PI / 180, sx = 0, sy = 0, have = false, unw = null, got = false, nulls = 0, lastAbs = 0, src = '', evs = 0, hdNow = null, calUntil = 0, tm = 0, pollT = 0;
+      var mode = lsGet('anwar_cmode', 'flat'), flip = lsGet('anwar_cflip', false) === true, lastE = null, D2R = Math.PI / 180, sx = 0, sy = 0, have = false, unw = null, got = false, nulls = 0, lastAbs = 0, src = '', evs = 0, hdNow = null, calUntil = 0, tm = 0, pollT = 0;
       var info = h('div', { class: 'qr-continue__s', role: 'status', 'aria-live': 'polite' });
       var cal = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'إصلاح خطأ البوصلة (معايرة)', onclick: function () { have = false; unw = null; calUntil = Date.now() + 8000; say('عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.'); } });
-      if (btn.parentNode) { btn.parentNode.insertBefore(cal, btn.nextSibling); btn.parentNode.insertBefore(info, cal.nextSibling); }
+      var MODES = [['flat', 'مسطّح على كفّك (الأصلي): أعلى الشاشة هو الأمام'], ['back', 'قائم أمامك: ظهر الجهاز هو الأمام'], ['edge', 'الحافة الطويلة للأمام (الشاشة تواجه الجانب)']];
+      var sel = h('select', { 'aria-label': 'وضعية إمساك الجهاز' });
+      MODES.forEach(function (m) { var o = h('option', { value: m[0], text: m[1] }); if (m[0] === mode) o.selected = true; sel.appendChild(o); });
+      var fl = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: flip ? 'الأمام: الطرف الآخر من الحافة' : 'الأمام: طرف الحافة الأول', onclick: function () { flip = !flip; lsSet('anwar_cflip', flip); fl.textContent = flip ? 'الأمام: الطرف الآخر من الحافة' : 'الأمام: طرف الحافة الأول'; have = false; unw = null; if (lastE) h2(lastE); } });
+      fl.style.display = mode === 'edge' ? '' : 'none';
+      sel.addEventListener('change', function () { mode = sel.value; lsSet('anwar_cmode', mode); fl.style.display = mode === 'edge' ? '' : 'none'; have = false; unw = null; if (lastE) h2(lastE); });
+      if (btn.parentNode) { var P = btn.parentNode; P.insertBefore(sel, btn.nextSibling); P.insertBefore(fl, sel.nextSibling); P.insertBefore(cal, fl.nextSibling); P.insertBefore(info, cal.nextSibling); }
       function say(t) { info.textContent = t; }
       function norm(x) { x = x % 360; return x < 0 ? x + 360 : x; }
       function diff(a, b) { var d = norm(a - b); return d > 180 ? d - 360 : d; }
+      function scrAngle() { try { return (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0); } catch (x) { return 0; } }
+      /* اتجاه المحور الأمامي المختار للجهاز في الإحداثيات الأرضية (شرق، شمال) من زوايا W3C: Rz(alpha)·Rx(beta)·Ry(gamma) */
+      function headingFor(e) {
+        if (e.alpha == null) return null;
+        if (mode === 'flat' || e.beta == null || e.gamma == null) return 360 - e.alpha;
+        var a = e.alpha * D2R, b = e.beta * D2R, g = e.gamma * D2R, th = scrAngle() * D2R, vx, vy, vz = 0;
+        if (mode === 'back') { vx = 0; vy = 0; vz = -1; }
+        else { var sg = flip ? -1 : 1; vx = -Math.cos(th) * sg; vy = Math.sin(th) * sg; } /* يسار الشاشة الفعلي بعد تدوير الشاشة */
+        var cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
+        var x1 = vx * cG + vz * sG, z1 = -vx * sG + vz * cG, y2 = vy * cB - z1 * sB;
+        var E = x1 * cA - y2 * sA, N = x1 * sA + y2 * cA;
+        if (E * E + N * N < 0.04) return null; /* المحور شبه رأسي: لا اتجاه أفقي معرَّف */
+        return Math.atan2(E, N) / D2R;
+      }
       function stop() { window.removeEventListener('deviceorientationabsolute', h2, true); window.removeEventListener('deviceorientation', h2, true); clearTimeout(tm); clearInterval(pollT); }
       function h2(e) {
         if (!arrow.isConnected) { stop(); return; }
@@ -1760,8 +1780,8 @@ window.AHL_DATA = [
         var web = typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0;
         if (e.type === 'deviceorientationabsolute') lastAbs = Date.now();
         else if (!web && Date.now() - lastAbs < 1500) return; /* القراءة المطلقة متوفرة: تجاهل النسبية فهي سبب التذبذب */
-        var hd = web ? e.webkitCompassHeading : (e.alpha != null ? 360 - e.alpha : null);
-        if (hd == null || !isFinite(hd)) { nulls++; return; }
+        lastE = e; var hd = web ? e.webkitCompassHeading : headingFor(e);
+        if (hd == null || !isFinite(hd)) { nulls++; if (mode !== 'flat' && e.alpha != null) say('المحور المختار شبه عمودي على الأرض في هذه الوضعية؛ غيّر «وضعية إمساك الجهاز» أو أمِل الجهاز.'); return; }
         hd = norm(hd); got = true; hdNow = hd; src = web ? 'iOS' : (e.type === 'deviceorientationabsolute' ? 'مطلق' : 'نسبي');
         var k = Date.now() < calUntil ? 0.5 : 0.2;
         if (!have) { sx = Math.sin(hd * D2R); sy = Math.cos(hd * D2R); have = true; } else { sx += (Math.sin(hd * D2R) - sx) * k; sy += (Math.cos(hd * D2R) - sy) * k; }
@@ -1777,7 +1797,7 @@ window.AHL_DATA = [
           if (!got) return;
           if (Date.now() < calUntil) return;
           var off = Math.abs(diff(q, norm(unw)));
-          say('اتجاهك ' + Math.round(hdNow) + '° · القبلة ' + Math.round(q) + '° · المصدر: ' + src + (off <= 4 ? ' · ✓ أنت باتجاه القبلة' : '') + (src === 'نسبي' ? ' · تنبيه: القراءة نسبية وقد لا تشير إلى الشمال الحقيقي' : ''));
+          say('اتجاهك ' + Math.round(hdNow) + '° · القبلة ' + Math.round(q) + '° · المصدر: ' + src + ' · α' + (lastE && lastE.alpha != null ? Math.round(lastE.alpha) : '—') + ' β' + (lastE && lastE.beta != null ? Math.round(lastE.beta) : '—') + ' γ' + (lastE && lastE.gamma != null ? Math.round(lastE.gamma) : '—') + ' شاشة' + scrAngle() + '°' + (off <= 4 ? ' · ✓ أنت باتجاه القبلة' : '') + (src === 'نسبي' ? ' · تنبيه: القراءة نسبية وقد لا تشير إلى الشمال الحقيقي' : ''));
         }, 400);
         tm = setTimeout(function () {
           if (got) return;
