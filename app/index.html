@@ -1766,14 +1766,7 @@ window.AHL_DATA = [
       function headingOf(e) {
         if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) { if (typeof e.webkitCompassAccuracy === 'number') lastAcc = e.webkitCompassAccuracy; return e.webkitCompassHeading; }
         if (e.alpha == null) return null;
-        if (e.beta == null || e.gamma == null) return norm(360 - e.alpha);
-        /* اتجاه وجهك: أعلى الشاشة إن كان الجهاز أفقياً، وظهر الجهاز إن كان قائماً بيدك */
-        var th = scrAngle() * D2R, ux = Math.sin(th), uy = Math.cos(th);
-        var a = e.alpha * D2R, bt = e.beta * D2R, g = e.gamma * D2R, cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(bt), sB = Math.sin(bt), cG = Math.cos(g), sG = Math.sin(g);
-        function world(x, y, z) { var x1 = x * cG + z * sG, z1 = -x * sG + z * cG, y2 = y * cB - z1 * sB; return [x1 * cA - y2 * sA, x1 * sA + y2 * cA]; }
-        var up = world(ux, uy, 0), bk = world(0, 0, -1);
-        var f = (up[0] * up[0] + up[1] * up[1] >= bk[0] * bk[0] + bk[1] * bk[1]) ? up : bk;
-        return norm(Math.atan2(f[0], f[1]) / D2R);
+        return norm(360 - e.alpha); /* الصيغة الأولى التي ثبتت عندك على الاتجاه الصحيح */
       }
       function onEv(e) {
         if (e.type === 'deviceorientationabsolute') { absSeen = true; lastAbs = Date.now(); }
@@ -1792,7 +1785,7 @@ window.AHL_DATA = [
         dial.style.transform = 'rotate(' + (q - cur) + 'deg)'; /* السهم يثبت على اتجاه القبلة الحقيقي */
         var off = Math.abs(diff(q, cur));
         if (Date.now() < calUntil) info.textContent = 'عايِر الآن: حرّك الجهاز ببطء على شكل رقم 8 في الهواء عدة مرات، وابتعد عن المعادن والمغانط.';
-        else info.textContent = '[بوصلة ٣ · ' + (PW && PW.compassStart ? 'مستشعر النظام' : 'المتصفح') + '] [نظام ' + (dbg.n == null ? '—' : Math.round(dbg.n)) + '° دقة ' + (dbg.a == null ? '—' : dbg.a) + ' | متصفح ' + (dbg.b == null ? '—' : Math.round(dbg.b)) + '°] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى يشير السهم الأخضر إلى الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
+        else info.textContent = '[بوصلة ٣ · ' + (dbg.n != null ? 'مستشعر النظام' : 'المتصفح') + '] [نظام ' + (dbg.n == null ? '—' : Math.round(dbg.n)) + '° دقة ' + (dbg.a == null ? '—' : dbg.a) + ' | متصفح ' + (dbg.b == null ? '—' : Math.round(dbg.b)) + '°] اتجاهك: ' + Math.round(cur) + '°، القبلة: ' + Math.round(q) + '°. ' + (off <= 3 ? '✓ أنت باتجاه القبلة. ' : 'أدر جسمك حتى يشير السهم الأخضر إلى الأعلى. ') + (lastAcc > 25 ? 'دقة المستشعر ضعيفة؛ اضغط «إصلاح خطأ البوصلة».' : '');
         if (Math.abs(diff(t, cur)) > 0.8) raf = requestAnimationFrame(draw);
       }
       cal.addEventListener('click', function () {
@@ -1816,10 +1809,9 @@ window.AHL_DATA = [
         }).catch(function () { btn.textContent = 'تعذّر تشغيل المستشعر'; });
       }
       function start() {
-        if (PW && PW.compassStart) { startNative(); return; }
         compassOn = true; btn.textContent = 'البوصلة مفعّلة';
         window.addEventListener('deviceorientationabsolute', onEv, true); window.addEventListener('deviceorientation', onEv, true);
-        setTimeout(function () { if (!got) { btn.textContent = 'لا يوجد مستشعر اتجاه في هذا الجهاز'; arrow.style.display = 'none'; cal.style.display = 'none'; window.removeEventListener('deviceorientationabsolute', onEv, true); window.removeEventListener('deviceorientation', onEv, true); } }, 3000);
+        setTimeout(function () { if (!got && PW && PW.compassStart) { startNative(); return; } if (!got) { btn.textContent = 'لا يوجد مستشعر اتجاه في هذا الجهاز'; arrow.style.display = 'none'; cal.style.display = 'none'; window.removeEventListener('deviceorientationabsolute', onEv, true); window.removeEventListener('deviceorientation', onEv, true); } }, 3000);
       }
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { DeviceOrientationEvent.requestPermission().then(function (s) { if (s === 'granted') start(); else btn.textContent = 'لم يُمنح الإذن'; }).catch(function () { btn.textContent = 'تعذّر التفعيل'; }); }
       else if ((PW && PW.compassStart) || 'ondeviceorientation' in window) start(); else btn.textContent = 'الجهاز لا يدعم البوصلة';
