@@ -20,7 +20,7 @@ import android.os.IBinder;
  * فلا يُكتم بإعدادات القناة. يظهر إشعار صامت فيه زر «إيقاف»، وإن تعذّر التشغيل يُرفع الإشعار القديم بصوته.
  */
 public class AdhanService extends Service {
-    static final String CH = "adhan-play-v1", STOP = "com.anwar.alitra.ADHAN_STOP";
+    static final String CH = "adhan-play-v2", STOP = "com.anwar.alitra.ADHAN_STOP";
     private MediaPlayer mp;
     private AudioManager am;
 
@@ -59,20 +59,21 @@ public class AdhanService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             if (nm != null) {
-                NotificationChannel ch = new NotificationChannel(CH, "تشغيل الأذان", NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("إشعار يظهر أثناء رفع الأذان مع زر الإيقاف");
+                NotificationChannel ch = new NotificationChannel(CH, "تشغيل الأذان", NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("إشعار يظهر فوراً على الشاشة أثناء رفع الأذان مع زر الإيقاف");
                 ch.setSound(null, null);
                 ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
                 nm.createNotificationChannel(ch);
             }
             b = new Notification.Builder(this, CH);
+            if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         } else {
             b = new Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH);
         }
         PendingIntent stop = PendingIntent.getService(this, 7301, new Intent(this, AdhanService.class).setAction(STOP),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText(body)
-            .setContentIntent(AdhanAlarm.showPi(this)).setOngoing(true).setCategory(Notification.CATEGORY_ALARM)
+            .setContentIntent(AdhanAlarm.showPi(this)).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true)
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, "إيقاف", stop).build());
         return b.build();
     }

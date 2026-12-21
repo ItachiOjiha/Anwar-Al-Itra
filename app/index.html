@@ -1353,6 +1353,9 @@ window.AHL_DATA = [
   var PT_ROWS = [['Fajr', 'الفجر'], ['Sunrise', 'الشروق'], ['Dhuhr', 'الظهر'], ['Asr', 'العصر'], ['Sunset', 'الغروب'], ['Maghrib', 'المغرب'], ['Isha', 'العشاء'], ['Midnight', 'منتصف الليل']];
   function dmy(d) { return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear(); }
   function hm(s) { return String(s || '').split(' ')[0]; }
+  /* عرض الوقت بنظام 12 ساعة (ص/م): 18:05 ← 6:05 م ، 00:30 ← 12:30 ص */
+  function t12(v) { var m = /^(\d{1,2}):(\d{2})/.exec(hm(v)); if (!m) return hm(v); var H = +m[1]; return (H % 12 || 12) + ':' + m[2] + ' ' + (H % 24 >= 12 ? 'م' : 'ص'); }
+  function dt12(t) { return t ? new Date(t).toLocaleString('ar', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : 'لا يوجد'; }
   async function alApi(path) {
     var r = await fetch(AL + path), j = await r.json();
     if (!r.ok || (j.code && j.code !== 200)) throw new Error('aladhan ' + (j.code || r.status));
@@ -1366,7 +1369,7 @@ window.AHL_DATA = [
     var m = d.meta || {};
     var res = { date: date, timings: t, lat: place.lat != null ? place.lat : m.latitude, lng: place.lng != null ? place.lng : m.longitude, tz: m.timezone, label: place.label || place.address || 'موقعك', method: (m.method && m.method.name) || '' };
     var q = null; if (res.lat != null && res.lng != null) { try { var qd = await alApi('/qibla/' + res.lat + '/' + res.lng); q = qd && qd.direction; } catch (e) {} }
-    res.date = nowIn(res.tz).date; res.qibla = q; lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); natSchedule(false); yearDownload(res).catch(function () {}); return res;
+    res.date = nowIn(res.tz).date; res.qibla = q; res.fetchedAt = Date.now(); lsSet(PT_CACHE, res); lsSet(PLACE_KEY, place); natSchedule(false); yearDownload(res).catch(function () {}); return res;
   }
 
   /* ── الأذان التلقائي على المواقيت الجعفرية ── */
@@ -1479,7 +1482,7 @@ window.AHL_DATA = [
   async function yearDownload(c, force) {
     if (!c || c.lat == null || c.lng == null || yearBusy) return;
     var Y = yearGet(c), now = new Date(), need = new Date(now.getTime() + 90 * 864e5);
-    if (!force && Y && Y.last >= ymd(need.getFullYear(), need.getMonth() + 1, need.getDate())) return;
+    if (!force && Y && Y.at && Date.now() - Y.at < 14 * 864e5 && Y.last >= ymd(need.getFullYear(), need.getMonth() + 1, need.getDate())) return; /* نجدّد المحفوظ كل أسبوعين */
     yearBusy = true; yearUi();
     var days = {}, got = 0;
     try {
@@ -1490,7 +1493,7 @@ window.AHL_DATA = [
         got++; var e = document.getElementById('ad-year'); if (e) e.textContent = 'جاري حفظ مواقيت السنة… ' + got + ' / 12';
       }
     } catch (e) { /* نحفظ ما اكتمل */ }
-    if (got) { var ks = Object.keys(days).sort(); lsSet(YEAR_KEY, { key: c.lat + ',' + c.lng, tz: c.tz, days: days, last: ks[ks.length - 1] }); }
+    if (got) { var ks = Object.keys(days).sort(); lsSet(YEAR_KEY, { key: c.lat + ',' + c.lng, tz: c.tz, days: days, last: ks[ks.length - 1], at: Date.now() }); }
     yearBusy = false; yearUi(); natSchedule(false);
   }
   /* ── أندرويد فقط: أذان كتنبيهات نظام مجدولة تعمل والتطبيق مغلق (لا أثر لها على بقية المنصات) ── */
@@ -1569,7 +1572,7 @@ window.AHL_DATA = [
         rows.notif.checked = p.display === 'granted'; rows.batt.checked = !!b.ignoring;
         if (!PW) { diag.textContent = 'الإضافة الأصلية غير محمّلة. الإضافات المتاحة: ' + Object.keys(window.Capacitor.Plugins || {}).join(', '); }
         if (PW) {
-          var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
+          var f = dt12, d = [];
           d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + (b.nextBody ? ' — ' + b.nextBody : '') + ' (المجدول: ' + b.count + ' ، المسلَّم للنظام الآن: ' + (b.armed || 0) + ')'); var je = lsGet('anwar_nat_err', ''); if (je) d.push('✗ خطأ في الجدولة: ' + je);
           d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
           d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); d.push('صوت المنبّه: ' + (b.alarmMax ? (b.alarmVol === 0 ? '✗ صفر (ارفعه من أزرار الصوت)' : '✓ ' + b.alarmVol + ' / ' + b.alarmMax) : 'غير معروف') + ' — آخر تشغيل: ' + (b.lastVia === 'service' ? 'صوت مباشر' : b.lastVia === 'notification' ? 'إشعار فقط (احتياطي)' : 'لم يحدث بعد')); if (b.lastError) d.push('خطأ: ' + b.lastError);
@@ -1661,7 +1664,7 @@ window.AHL_DATA = [
     var n = nowIn(c.tz), best = null, T = curTimings(c) || c.timings;
     AD_PRAYERS.forEach(function (pr) { if (!AD.p[pr[0]]) return; var v = hm(T[pr[0]]); if (!v) return; var mm = v.split(':'), tm = (+mm[0]) * 60 + (+mm[1]); if (tm > n.min && (!best || tm < best.tm)) best = { n: pr[1], t: v, tm: tm }; });
     if (!best) return 'لا أذان متبقٍ اليوم؛ يُحسب أذان الغد تلقائياً بعد منتصف الليل.';
-    var diff = best.tm - n.min; return 'الأذان التالي: ' + best.n + ' عند ' + best.t + ' (بعد ' + Math.floor(diff / 60) + ' ساعة و' + (diff % 60) + ' دقيقة) — ' + (c.label || '');
+    var diff = best.tm - n.min; return 'الأذان التالي: ' + best.n + ' عند ' + t12(best.t) + ' (بعد ' + Math.floor(diff / 60) + ' ساعة و' + (diff % 60) + ' دقيقة) — ' + (c.label || '');
   }
   function adhanCard() {
     var card = h('div', { class: 'qr-card ad-card' });
@@ -1695,6 +1698,13 @@ window.AHL_DATA = [
   function adhanBoot() {
     document.addEventListener('pointerdown', unlockAudio, { capture: true, once: true }); document.addEventListener('keydown', unlockAudio, { capture: true, once: true });
     setInterval(adhanTick, 15000);
+    /* عند العودة للتطبيق: حدّث مواقيت اليوم إن تغيّر التاريخ أو مضى أكثر من 6 ساعات على آخر جلب */
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden || !AD.on || navigator.onLine === false || Date.now() - lastRefresh < 60000) return;
+      var c0 = lsGet(PT_CACHE, null), pl0 = lsGet(PLACE_KEY, null); if (!c0 || !pl0) return;
+      if (c0.date !== nowIn(c0.tz).date || Date.now() - (c0.fetchedAt || 0) > 6 * 36e5) { lastRefresh = Date.now(); fetchPrayer(pl0).catch(function () {}); }
+      else yearDownload(c0).catch(function () {});
+    });
     var c = lsGet(PT_CACHE, null);
     if (AD.on && (!c || !c.timings || c.date !== nowIn(c.tz).date)) { lastRefresh = Date.now(); var sp = lsGet(PLACE_KEY, null); if (sp) fetchPrayer(sp).catch(function () {}); else autoPlace().then(function (p) { if (p) return fetchPrayer(p); }).catch(function () {}); }
     if (AD.on) { precacheVoice(); askNotify(); }
@@ -1738,7 +1748,7 @@ window.AHL_DATA = [
       var tbl = h('div', { class: 'qr-card pt-tbl' }, [h('div', { class: 'qr-continue__k', text: res.label + (res.tz ? ' · ' + res.tz : '') + ' · ' + res.date })]);
       var now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), nextKey = null;
       PT_ROWS.forEach(function (rw) { var v = hm(res.timings[rw[0]]); if (!v) return; var mm = v.split(':'); var tm = (+mm[0]) * 60 + (+mm[1]); if (!stale && nextKey === null && tm > nowM && ['Fajr', 'Dhuhr', 'Maghrib', 'Isha'].indexOf(rw[0]) !== -1) nextKey = rw[0]; });
-      PT_ROWS.forEach(function (rw) { var v = hm(res.timings[rw[0]]); if (!v) return; tbl.appendChild(h('div', { class: 'pt-row' + (rw[0] === nextKey ? ' is-next' : '') }, [h('span', { text: rw[1] }), h('b', { text: v, dir: 'ltr' })])); });
+      PT_ROWS.forEach(function (rw) { var v = hm(res.timings[rw[0]]); if (!v) return; tbl.appendChild(h('div', { class: 'pt-row' + (rw[0] === nextKey ? ' is-next' : '') }, [h('span', { text: rw[1] }), h('b', { text: t12(v), dir: 'ltr' })])); });
       out.appendChild(tbl);
       if (res.qibla != null) {
         var arrow = h('div', { class: 'pt-arrow', id: 'pt-arrow' }); arrow.innerHTML = icon('compass'); arrow.style.transform = 'rotate(' + res.qibla + 'deg)';
