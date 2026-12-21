@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.os.Build;
 import org.json.JSONArray;
+import org.json.JSONObject;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.PowerManager;
@@ -73,14 +74,16 @@ public class PowerPlugin extends Plugin {
         r.put("testAt", AdhanAlarm.prefs(c).getLong("testAt", 0));
         r.put("lastError", AdhanAlarm.prefs(c).getString("lastError", ""));
         r.put("device", Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.SDK_INT);
-        long next = 0; int count = 0;
+        long next = 0; int count = 0; String nextBody = "";
         try {
             JSONArray arr = new JSONArray(AdhanAlarm.prefs(c).getString(AdhanAlarm.KEY, "[]"));
             count = arr.length();
             long now = System.currentTimeMillis();
-            for (int i = 0; i < arr.length() && next == 0; i++) { long at = arr.getJSONObject(i).optLong("at", 0); if (at > now) next = at; }
+            for (int i = 0; i < arr.length() && next == 0; i++) { JSONObject o = arr.getJSONObject(i); long at = o.optLong("at", 0); if (at > now) { next = at; nextBody = o.optString("body"); } }
         } catch (Exception ignored) { }
-        r.put("next", next); r.put("count", count);
+        r.put("next", next); r.put("count", count); r.put("nextBody", nextBody);
+        r.put("armed", AdhanAlarm.prefs(c).getInt("armed", 0));
+        r.put("armedAt", AdhanAlarm.prefs(c).getLong("armedAt", 0));
         call.resolve(r);
     }
 
@@ -126,6 +129,31 @@ public class PowerPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("at", at);
         call.resolve(r);
+    }
+
+    /** تجربة المسار الحقيقي كاملاً: تُدرج أذاناً وهمياً في الجدول المخزَّن فيمرّ بنفس الجدولة والمستقبِل وإعادة جدولة ما بعده. */
+    @PluginMethod
+    public void testReal(PluginCall call) {
+        Context c = getContext();
+        int sec = Math.max(30, Math.min(300, call.getInt("seconds", 60)));
+        long at = System.currentTimeMillis() + sec * 1000L;
+        try {
+            JSONArray arr = new JSONArray(AdhanAlarm.prefs(c).getString(AdhanAlarm.KEY, "[]")), out = new JSONArray();
+            JSONObject t = new JSONObject().put("at", at).put("title", "تجربة مسار الأذان الحقيقي")
+                .put("body", "مرّ هذا التنبيه بنفس مسار الأذان الحقيقي: جدولة ثم منبّه ثم إشعار ثم جدولة التالي");
+            boolean put = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (!put && o.optLong("at", 0) > at) { out.put(t); put = true; }
+                out.put(o);
+            }
+            if (!put) out.put(t);
+            AdhanAlarm.save(c, out.toString());
+            AdhanAlarm.scheduleNext(c);
+            JSObject r = new JSObject();
+            r.put("at", at); r.put("count", out.length());
+            call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e)); }
     }
 
     /** إلغاء التجربة الجارية (إن ضُغط الزر بالخطأ). */

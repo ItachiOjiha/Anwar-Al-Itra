@@ -185,7 +185,7 @@ jobs:
           J=android/app/src/main/java/com/anwar/alitra
           test -f $J/MainActivity.java
           cp scripts/native/*.java $J/
-          sed -i 's#</application>#        <receiver android:name="com.anwar.alitra.AdhanReceiver" android:exported="false" />\n        <receiver android:name="com.anwar.alitra.BootReceiver" android:exported="false">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>#' $M
+          sed -i 's#</application>#        <receiver android:name="com.anwar.alitra.AdhanReceiver" android:exported="false" />\n        <receiver android:name="com.anwar.alitra.BootReceiver" android:exported="false">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n                <action android:name="android.intent.action.TIME_SET" />\n                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n            </intent-filter>\n        </receiver>\n    </application>#' $M
           grep -q com.anwar.alitra.AdhanReceiver $M
           V=$(node -p "require('./package.json').version")
           CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')

@@ -59,23 +59,45 @@ final class AdhanAlarm {
 
     static void save(Context c, String json) { prefs(c).edit().putString(KEY, json).apply(); }
 
+    /** عدد الأذانات القادمة التي تُسلَّم للنظام دفعة واحدة: إن ضاع واحد (قتل التطبيق أو تأخر) يبقى ما بعده. */
+    static final int AHEAD = 6;
+
+    static PendingIntent slotPi(Context c, int slot, long at, String title, String body) {
+        Intent i = new Intent(c, AdhanReceiver.class).setAction(ACTION)
+            .putExtra("at", at).putExtra("title", title).putExtra("body", body).putExtra("test", false);
+        return PendingIntent.getBroadcast(c, 7200 + slot, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     static void scheduleNext(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        long now = System.currentTimeMillis();
+        int slot = 0;
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(KEY, "[]"));
-            long now = System.currentTimeMillis();
-            for (int i = 0; i < arr.length(); i++) {
+            for (int i = 0; i < arr.length() && slot < AHEAD; i++) {
                 JSONObject o = arr.getJSONObject(i);
                 long at = o.optLong("at", 0);
-                if (at > now - 120000L) {
-                    long trig = Math.max(at, now + 1000L);
-                    setClock(c, trig, firePi(c, at, o.optString("title"), o.optString("body"), false));
-                    setBackup(c, at, trig, o.optString("title"), o.optString("body"), false);
-                    return;
-                }
+                if (at <= now - 120000L) continue;
+                String t = o.optString("title"), b = o.optString("body");
+                long trig = Math.max(at, now + 1000L);
+                try {
+                    if (slot == 0) {
+                        setClock(c, trig, firePi(c, at, t, b, false));
+                        setBackup(c, at, trig, t, b, false);
+                    } else {
+                        setClock(c, trig, slotPi(c, slot, at, t, b));
+                    }
+                    slot++;
+                } catch (Throwable e) { prefs(c).edit().putString("lastError", "schedule: " + e).apply(); }
             }
-        } catch (Exception ignored) { }
-        if (am != null) { am.cancel(firePi(c, 0, "", "", false)); am.cancel(firePi(c, 0, "", "", false, true)); }
+        } catch (Exception e) { prefs(c).edit().putString("lastError", "schedule: " + e).apply(); }
+        try {
+            if (am != null) {
+                if (slot == 0) { am.cancel(firePi(c, 0, "", "", false)); am.cancel(firePi(c, 0, "", "", false, true)); }
+                for (int s = Math.max(slot, 1); s < AHEAD; s++) am.cancel(slotPi(c, s, 0, "", ""));
+            }
+        } catch (Throwable ignored) { }
+        prefs(c).edit().putLong("armedAt", now).putInt("armed", slot).apply();
     }
 
     static void dropUpTo(Context c, long at) {

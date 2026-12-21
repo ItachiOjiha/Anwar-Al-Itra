@@ -1570,7 +1570,7 @@ window.AHL_DATA = [
         if (!PW) { diag.textContent = 'الإضافة الأصلية غير محمّلة. الإضافات المتاحة: ' + Object.keys(window.Capacitor.Plugins || {}).join(', '); }
         if (PW) {
           var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
-          d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + ' (المجدول: ' + b.count + ')');
+          d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + (b.nextBody ? ' — ' + b.nextBody : '') + ' (المجدول: ' + b.count + ' ، المسلَّم للنظام الآن: ' + (b.armed || 0) + ')'); var je = lsGet('anwar_nat_err', ''); if (je) d.push('✗ خطأ في الجدولة: ' + je);
           d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
           d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); if (b.lastError) d.push('خطأ: ' + b.lastError);
           diag.textContent = d.join('\n');
@@ -1605,7 +1605,13 @@ window.AHL_DATA = [
         head.textContent = 'ضُبط المنبّه. اقفل الشاشة الآن؛ يرنّ بعد ' + tSec + ' ثانية. للإلغاء اضغط الزر الأخضر.'; refresh();
       }).catch(function (e) { head.textContent = 'تعذّر ضبط المنبّه: ' + (e && e.message || e); });
     });
-    wrap.appendChild(tLab); wrap.appendChild(tRange); wrap.appendChild(tBtn);
+    var rBtn = h('button', { type: 'button', class: 'qr-btn qr-btn--ghost', text: 'اختبار مسار الأذان الحقيقي (بعد دقيقة)' });
+    rBtn.addEventListener('click', function () {
+      if (!PW || !PW.testReal) { head.textContent = 'هذه النسخة لا تدعم الاختبار الحقيقي؛ حدّث التطبيق.'; return; }
+      PW.testReal({ seconds: 60 }).then(function () { head.textContent = 'ضُبط أذان تجريبي بعد دقيقة عبر المسار الحقيقي. اقفل الشاشة وانتظر.'; refresh(); })
+        .catch(function (e) { head.textContent = 'تعذّر الاختبار: ' + (e && e.message || e); });
+    });
+    wrap.appendChild(tLab); wrap.appendChild(tRange); wrap.appendChild(tBtn); wrap.appendChild(rBtn);
     if (PW) PW.info().then(function (i) { if (i && i.testAt > Date.now()) tArm(i.testAt); }).catch(function () {});
     wrap.appendChild(diag);
     wrap.appendChild(h('div', { class: 'qr-continue__s', text: 'يظهر رمز منبّه في شريط الحالة عند وجود أذان قادم، وهذا طبيعي: الأذان يعمل كمنبّه نظام ليصدح في وقته.' }));
@@ -1613,7 +1619,7 @@ window.AHL_DATA = [
     refresh();
     return wrap;
   }
-  function natSchedule(ask) { if (!NAT) return; natQueue = natQueue.then(function () { return natSync(ask); }).catch(function () {}); }
+  function natSchedule(ask) { if (!NAT) return; natQueue = natQueue.then(function () { return natSync(ask); }).then(function () { lsSet('anwar_nat_err', ''); }).catch(function (e) { lsSet('anwar_nat_err', new Date().toLocaleString('ar') + ' — ' + (e && e.message || e)); }); }
   function natBoot() {
     if (!NAT) return;
     NAT.addListener('localNotificationReceived', function (n) {
