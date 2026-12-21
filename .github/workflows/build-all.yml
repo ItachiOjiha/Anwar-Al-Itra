@@ -179,14 +179,15 @@ jobs:
           sed -i 's#android:allowBackup="true"#android:allowBackup="false"#' $M
           grep -q 'android:allowBackup="false"' $M
           grep -q usesCleartextTraffic $M || sed -i '0,/<application/s#<application#<application android:usesCleartextTraffic="false"#' $M
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n</manifest>#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n</manifest>#' $M
           grep -q USE_EXACT_ALARM $M
           # إضافة صغيرة تتيح استثناء التطبيق من توفير البطارية ليعمل الأذان في وضع السكون
           J=android/app/src/main/java/com/anwar/alitra
           test -f $J/MainActivity.java
           cp scripts/native/*.java $J/
-          sed -i 's#</application>#        <receiver android:name="com.anwar.alitra.AdhanReceiver" android:exported="false" />\n        <receiver android:name="com.anwar.alitra.BootReceiver" android:exported="false">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n                <action android:name="android.intent.action.TIME_SET" />\n                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n            </intent-filter>\n        </receiver>\n    </application>#' $M
+          sed -i 's#</application>#        <service android:name="com.anwar.alitra.AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n        <receiver android:name="com.anwar.alitra.AdhanReceiver" android:exported="false" />\n        <receiver android:name="com.anwar.alitra.BootReceiver" android:exported="false">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n                <action android:name="android.intent.action.TIME_SET" />\n                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n            </intent-filter>\n        </receiver>\n    </application>#' $M
           grep -q com.anwar.alitra.AdhanReceiver $M
+          grep -q com.anwar.alitra.AdhanService $M
           V=$(node -p "require('./package.json').version")
           CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
           G=android/app/build.gradle
@@ -215,6 +216,8 @@ jobs:
           rm -rf dex && mkdir dex && unzip -q -o Anwar-Al-Itra.apk 'classes*.dex' -d dex
           grep -qa 'com/anwar/alitra/PowerPlugin' dex/*.dex
           grep -qa 'com/anwar/alitra/AdhanReceiver' dex/*.dex
+          grep -qa 'com/anwar/alitra/AdhanService' dex/*.dex
+          grep -q FOREGROUND_SERVICE_MEDIA_PLAYBACK perms.txt
           $AAPT dump xmltree --file AndroidManifest.xml Anwar-Al-Itra.apk | grep -q 'com.anwar.alitra.BootReceiver'
           unzip -p Anwar-Al-Itra.apk assets/capacitor.plugins.json | tee /dev/stderr | grep -q LocalNotifications
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

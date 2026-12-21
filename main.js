@@ -48,7 +48,9 @@ function setAutoStart(on) {
   if (process.platform !== 'linux') { app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] }); return; }
   try {
     if (!on) { fs.rmSync(linuxAutoFile(), { force: true }); return; }
-    const exe = (process.env.APPIMAGE || process.execPath).replace(/["\\`$]/g, '\\$&');
+    const raw = process.env.APPIMAGE || process.execPath;
+    if (/[\r\n]/.test(raw)) return; // لا نكتب مساراً فيه فاصل أسطر في ملف .desktop (حقن أوامر)
+    const exe = raw.replace(/["\\`$]/g, '\\$&').replace(/%/g, '%%'); // % رمز خاص في Exec
     fs.mkdirSync(path.dirname(linuxAutoFile()), { recursive: true });
     fs.writeFileSync(linuxAutoFile(), '[Desktop Entry]\nType=Application\nName=Anwar Al-Itra\nExec="' + exe + '" --hidden\nTerminal=false\n');
   } catch (e) {}
@@ -94,7 +96,7 @@ function createWindow() {
   });
 
   // الروابط الخارجية في المتصفح الافتراضي لا داخل التطبيق
-  const openSafe = (u) => { try { const p = new URL(u); if (p.protocol === 'https:' || p.protocol === 'http:') shell.openExternal(p.href); } catch (_) {} };
+  const openSafe = (u) => { try { const p = new URL(u); if (p.protocol === 'https:') shell.openExternal(p.href); /* https فقط: لا نفتح روابط غير مشفّرة أو بروتوكولات أخرى */ } catch (_) {} };
   win.webContents.setWindowOpenHandler(({ url }) => { openSafe(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => {
     const own = require('url').pathToFileURL(path.join(contentDir, 'index.html')).href;

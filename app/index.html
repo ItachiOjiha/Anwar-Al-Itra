@@ -1572,7 +1572,7 @@ window.AHL_DATA = [
           var f = function (t) { return t ? new Date(t).toLocaleString('ar') : 'لا يوجد'; }, d = [];
           d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + (b.nextBody ? ' — ' + b.nextBody : '') + ' (المجدول: ' + b.count + ' ، المسلَّم للنظام الآن: ' + (b.armed || 0) + ')'); var je = lsGet('anwar_nat_err', ''); if (je) d.push('✗ خطأ في الجدولة: ' + je);
           d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
-          d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); if (b.lastError) d.push('خطأ: ' + b.lastError);
+          d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); d.push('صوت المنبّه: ' + (b.alarmMax ? (b.alarmVol === 0 ? '✗ صفر (ارفعه من أزرار الصوت)' : '✓ ' + b.alarmVol + ' / ' + b.alarmMax) : 'غير معروف') + ' — آخر تشغيل: ' + (b.lastVia === 'service' ? 'صوت مباشر' : b.lastVia === 'notification' ? 'إشعار فقط (احتياطي)' : 'لم يحدث بعد')); if (b.lastError) d.push('خطأ: ' + b.lastError);
           diag.textContent = d.join('\n');
         }
         head.textContent = p.display !== 'granted' ? '✗ الأذان لن يعمل: فعّل الإشعارات.' : (b.ignoring ? '✓ الأذان جاهز للعمل في وضع السكون.' : '✓ الأذان يعمل. وللثبات في السكون فعّل «السماح بالعمل في الخلفية».');

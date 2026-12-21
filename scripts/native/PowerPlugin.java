@@ -73,6 +73,9 @@ public class PowerPlugin extends Plugin {
         r.put("lastDue", AdhanAlarm.prefs(c).getLong("lastDue", 0));
         r.put("testAt", AdhanAlarm.prefs(c).getLong("testAt", 0));
         r.put("lastError", AdhanAlarm.prefs(c).getString("lastError", ""));
+        r.put("lastVia", AdhanAlarm.prefs(c).getString("lastVia", ""));
+        try { android.media.AudioManager au = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            r.put("alarmVol", au.getStreamVolume(android.media.AudioManager.STREAM_ALARM)); r.put("alarmMax", au.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)); } catch (Throwable ignored) { }
         r.put("device", Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.SDK_INT);
         long next = 0; int count = 0; String nextBody = "";
         try {
