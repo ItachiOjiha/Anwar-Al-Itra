@@ -1501,20 +1501,24 @@ window.AHL_DATA = [
   /* الإضافة الأصلية AnwarPower: تُقرأ من Capacitor.Plugins (التطبيق لا يحمّل مكتبة Capacitor للواجهة، فلا registerPlugin) */
   var PW = (function () { var C = window.Capacitor; if (!NAT) return null; try { if (C.Plugins && C.Plugins.AnwarPower) return C.Plugins.AnwarPower; } catch (e) {} try { return C.registerPlugin ? C.registerPlugin('AnwarPower') : null; } catch (e) { return null; } })();
   var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
+  /* شبكة أمان: أي موعد يبتعد أكثر من 90 دقيقة عن الحساب الفلكي المستقل (خطأ منطقة زمنية أو بيانات قديمة) يُستبدل بالحساب */
+  function natSane(c, y, m, d, k, at) {
+    try { var r = localDay(c, y, m, d), v = r.t[k]; if (v == null || isNaN(v)) return at; var ex = Date.UTC(y, m - 1, d) + (v - r.off) * 36e5; return Math.abs(at - ex) > 90 * 6e4 ? ex : at; } catch (e) { return at; }
+  }
   function natLocal(c) {
     var n = nowIn(c.tz).date.split('-'), items = [], Yt = yearGet(c);
     for (var i = 0; i < 62; i++) {
       var dt = new Date(Date.UTC(+n[2], +n[1] - 1, +n[0] + i)), y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate(), r = localDay(c, y, m, d), e = Yt && Yt.days[ymd(y, m, d)];
       AD_PRAYERS.forEach(function (pr, idx) {
         var v = r.t[pr[0]]; if (e && e[idx]) { var q = e[idx].split(':'); v = (+q[0]) + (+q[1]) / 60; }
-        if (v != null && !isNaN(v)) items.push({ at: Date.UTC(y, m - 1, d) + (v - r.off) * 36e5, k: pr[0] });
+        if (v != null && !isNaN(v)) items.push({ at: natSane(c, y, m, d, pr[0], Date.UTC(y, m - 1, d) + (v - r.off) * 36e5), k: pr[0] });
       });
     }
     return items;
   }
   function withTimeout(p, ms) { return new Promise(function (res, rej) { var t = setTimeout(function () { rej(new Error('timeout')); }, ms); p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); }); }); }
   async function natTimes(c) {
-    var key = c.lat + ',' + c.lng, old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
+    var key = c.lat + ',' + c.lng + '|' + (c.tz || '') + '|v2', old = lsGet(CAL_KEY, null), now = Date.now(), same = old && old.key === key && old.items && old.items.length;
     if (same && old.items[old.items.length - 1].at > now + 20 * 864e5) return old.items;
     if (yearGet(c) || navigator.onLine === false) return natLocal(c);
     try {
@@ -1522,7 +1526,7 @@ window.AHL_DATA = [
       for (var m = 0; m < 2; m++) {
         var x = new Date(d.getFullYear(), d.getMonth() + m, 1);
         var days = await withTimeout(alApi('/calendar/' + x.getFullYear() + '/' + (x.getMonth() + 1) + '?latitude=' + encodeURIComponent(c.lat) + '&longitude=' + encodeURIComponent(c.lng) + '&method=0&iso8601=true'), 8000);
-        days.forEach(function (day) { AD_PRAYERS.forEach(function (pr) { var at = Date.parse(hm(day.timings[pr[0]])); if (at) items.push({ at: at, k: pr[0] }); }); });
+        days.forEach(function (day) { var g = String(day.date.gregorian.date).split('-'); AD_PRAYERS.forEach(function (pr) { var at = Date.parse(hm(day.timings[pr[0]])); if (at) items.push({ at: natSane(c, +g[2], +g[1], +g[0], pr[0], at), k: pr[0] }); }); });
       }
       if (!items.length) throw new Error('empty');
       lsSet(CAL_KEY, { key: key, items: items }); return items;
@@ -1574,6 +1578,7 @@ window.AHL_DATA = [
         if (PW) {
           var f = dt12, d = [];
           d.push('الجهاز: ' + b.device); d.push('الأذان القادم: ' + f(b.next) + (b.nextBody ? ' — ' + b.nextBody : '') + ' (المجدول: ' + b.count + ' ، المسلَّم للنظام الآن: ' + (b.armed || 0) + ')'); var je = lsGet('anwar_nat_err', ''); if (je) d.push('✗ خطأ في الجدولة: ' + je);
+          try { var pc = lsGet(PT_CACHE, null), dz = Intl.DateTimeFormat().resolvedOptions().timeZone; d.push('منطقة المدينة: ' + ((pc && pc.tz) || 'غير معروفة') + (pc ? ' (فرق ' + tzOffsetH(pc.tz, Date.now()) + ')' : '') + ' — منطقة الجهاز: ' + dz + ' (فرق ' + (-new Date().getTimezoneOffset() / 60) + ')'); if (b.next && pc && pc.tz) d.push('الأذان القادم بتوقيت المدينة: ' + new Date(b.next).toLocaleString('ar', { timeZone: pc.tz, hour: 'numeric', minute: '2-digit', hour12: true })); } catch (e5) {}
           d.push('قناة الأذان: ' + (b.channelImportance === -1 ? 'لم تُنشأ بعد' : (b.channelImportance === 0 ? '✗ مغلقة من إعدادات الجهاز' : b.channelImportance < 3 ? '✗ صامتة (فعّل الصوت والتنبيه المنبثق)' : '✓ تعمل')));
           d.push('آخر تنبيه: موعده ' + f(b.lastDue) + ' ← وصل فعلياً ' + f(b.lastFire) + (b.lastFire && b.lastDue ? ' (تأخير ' + Math.round((b.lastFire - b.lastDue) / 1000) + ' ثانية)' : '')); d.push('صوت المنبّه: ' + (b.alarmMax ? (b.alarmVol === 0 ? '✗ صفر (ارفعه من أزرار الصوت)' : '✓ ' + b.alarmVol + ' / ' + b.alarmMax) : 'غير معروف') + ' — آخر تشغيل: ' + (b.lastVia === 'service' ? 'صوت مباشر' : b.lastVia === 'notification' ? 'إشعار فقط (احتياطي)' : 'لم يحدث بعد')); if (b.lastError) d.push('خطأ: ' + b.lastError);
           diag.textContent = d.join('\n');
