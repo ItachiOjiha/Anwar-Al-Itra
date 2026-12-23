@@ -1503,7 +1503,13 @@ window.AHL_DATA = [
   var CAL_KEY = 'anwar_adhan_cal', NAT_CH = 'adhan-v1', natReady = false, natQueue = Promise.resolve();
   /* شبكة أمان: أي موعد يبتعد أكثر من 90 دقيقة عن الحساب الفلكي المستقل (خطأ منطقة زمنية أو بيانات قديمة) يُستبدل بالحساب */
   function natSane(c, y, m, d, k, at) {
-    try { var r = localDay(c, y, m, d), v = r.t[k]; if (v == null || isNaN(v)) return at; var ex = Date.UTC(y, m - 1, d) + (v - r.off) * 36e5; return Math.abs(at - ex) > 90 * 6e4 ? ex : at; } catch (e) { return at; }
+    /* مستقلة عن المنطقة الزمنية: نحسب اللحظة المطلقة فلكياً (بتوقيت UTC) ونختار أقرب مرشّح ليوم قبل/نفس/بعد لـ at */
+    try {
+      var v = jafariLocal(+c.lat, +c.lng, y, m, d, 0)[k]; if (v == null || isNaN(v)) return at;
+      var base = Date.UTC(y, m - 1, d) + v * 36e5, best = base, n, cand;
+      for (n = -1; n <= 1; n++) { cand = base + n * 864e5; if (Math.abs(cand - at) < Math.abs(best - at)) best = cand; }
+      return Math.abs(best - at) > 90 * 6e4 ? best : at;
+    } catch (e) { return at; }
   }
   function natLocal(c) {
     var n = nowIn(c.tz).date.split('-'), items = [], Yt = yearGet(c);
