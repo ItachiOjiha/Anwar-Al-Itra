@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Build;
@@ -104,11 +105,28 @@ public class AdhanService extends Service {
                 stopSelf(); return true;
             }
         });
+        /* نحجز تركيز الصوت كمنبّه ونتجاهل فقدانه: لا يُوقف الأذان لأن تطبيقاً/متصفحاً أخذ التركيز عند لمس الشاشة */
+        try {
+            AudioManager.OnAudioFocusChangeListener l = new AudioManager.OnAudioFocusChangeListener() {
+                @Override public void onAudioFocusChange(int change) { /* نتجاهل عمداً */ }
+            };
+            if (Build.VERSION.SDK_INT >= 26) {
+                focusReq = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(attrs).setOnAudioFocusChangeListener(l).setWillPauseWhenDucked(false).build();
+                am.requestAudioFocus(focusReq);
+            } else {
+                am.requestAudioFocus(l, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+            }
+        } catch (Throwable ignored) { }
         mp.prepare();
         mp.start();
     }
 
+    private AudioFocusRequest focusReq;
+
     private void release() {
+        try { if (am != null && focusReq != null && Build.VERSION.SDK_INT >= 26) am.abandonAudioFocusRequest(focusReq); } catch (Throwable ignored) { }
+        focusReq = null;
         try { if (mp != null) { try { mp.stop(); } catch (Throwable ignored) { } mp.release(); } } catch (Throwable ignored) { }
         mp = null;
     }
